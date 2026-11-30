@@ -6,9 +6,7 @@ import {
   MaxLength,
   IsNotEmpty,
 } from 'class-validator';
-
-const trim = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? value.trim() : value;
+import { trim } from 'src/common/transforms/trim';
 
 export class CreateUserDto {
   @IsEmail()

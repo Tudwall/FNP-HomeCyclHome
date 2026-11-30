@@ -12,12 +12,22 @@ const reqAs = (userId: number) =>
 
 describe('AuthController', () => {
   let controller: AuthController;
-  let authService: { signup: jest.Mock; login: jest.Mock };
+  let authService: {
+    signup: jest.Mock;
+    login: jest.Mock;
+    changePassword: jest.Mock;
+    deleteAccount: jest.Mock;
+  };
   let usersService: { findById: jest.Mock };
   let res: { cookie: jest.Mock; clearCookie: jest.Mock };
 
   beforeEach(async () => {
-    authService = { signup: jest.fn(), login: jest.fn() };
+    authService = {
+      signup: jest.fn(),
+      login: jest.fn(),
+      changePassword: jest.fn(),
+      deleteAccount: jest.fn(),
+    };
     usersService = { findById: jest.fn() };
     res = { cookie: jest.fn(), clearCookie: jest.fn() };
 
@@ -127,6 +137,33 @@ describe('AuthController', () => {
       } finally {
         process.env.NODE_ENV = prev;
       }
+    });
+  });
+
+  describe('changePassword', () => {
+    it("délègue avec l'id du user courant", async () => {
+      const dto = { currentPassword: 'old-pass', newPassword: 'new-pass-123' };
+      authService.changePassword.mockResolvedValue(undefined);
+
+      await controller.changePassword(
+        { userId: 1, email: 'test@test.com' },
+        dto,
+      );
+      expect(authService.changePassword).toHaveBeenCalledWith(1, dto);
+    });
+  });
+
+  describe('deleteAccount', () => {
+    it("délègue avec l'id du user courant", async () => {
+      const dto = { password: 'plaintext' };
+      authService.deleteAccount.mockResolvedValue(undefined);
+
+      await controller.deleteAccount(
+        { userId: 1, email: 'test@test.com' },
+        dto,
+      );
+
+      expect(authService.deleteAccount).toHaveBeenCalledWith(1, dto);
     });
   });
 });
