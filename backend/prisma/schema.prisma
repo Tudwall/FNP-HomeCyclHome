@@ -149,7 +149,7 @@ model intervention {
 
 model job {
   id              Int            @id @default(autoincrement())
-  name            String         @db.VarChar(100)
+  name            String         @unique @db.VarChar(100)
   price           Decimal        @db.Decimal(6, 2)
   durationMinutes Int            @map("duration_minutes")
   intervention    intervention[]

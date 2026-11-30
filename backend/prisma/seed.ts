@@ -60,7 +60,48 @@ async function main() {
     }
   }
 
-  console.log(user);
+  const MECHANIC_ROLE = { id: 2, label: 'mechanic' };
+
+  const mechanicRole = await prisma.role.upsert({
+    where: { id: MECHANIC_ROLE.id },
+    update: { label: MECHANIC_ROLE.label },
+    create: MECHANIC_ROLE,
+  });
+
+  const mechanicPwdHash = await bcrypt.hash('bob64', SALT_ROUNDS);
+
+  const mechanic = await prisma.appUser.upsert({
+    where: { email: 'bob@test.com' },
+    update: { password: mechanicPwdHash },
+    create: {
+      email: 'bob@test.com',
+      password: mechanicPwdHash,
+      firstName: 'Bob',
+      lastName: 'Mécano',
+    },
+  });
+
+  await prisma.user_role.upsert({
+    where: { userId_roleId: { userId: mechanic.id, roleId: mechanicRole.id } },
+    update: {},
+    create: { userId: mechanic.id, roleId: mechanicRole.id },
+  });
+
+  const JOBS = [
+    { name: 'Révision complète', price: '79.00', durationMinutes: 60 },
+    { name: 'Réparation crevaison', price: '25.00', durationMinutes: 60 },
+    { name: 'Réglage freins et vitesses', price: '39.00', durationMinutes: 60 },
+  ];
+
+  for (const { name, price, durationMinutes } of JOBS) {
+    await prisma.job.upsert({
+      where: { name },
+      update: { price, durationMinutes },
+      create: { name, price, durationMinutes },
+    });
+  }
+
+  console.log(user, mechanic);
 }
 
 main()
