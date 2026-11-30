@@ -13,4 +13,9 @@ export class CatalogController {
   findBrands() {
     return this.catalogService.findBrands();
   }
+
+  @Get('jobs')
+  findJobs() {
+    return this.catalogService.findJobs();
+  }
 }
