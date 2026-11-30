@@ -11,21 +11,21 @@ datasource db {
 }
 
 model AppUser {
-  id             Int               @id @default(autoincrement())
-  email          String            @unique @db.VarChar(255)
-  password       String            @db.VarChar(255)
-  firstName      String            @map("first_name") @db.VarChar(100)
-  lastName       String            @map("last_name") @db.VarChar(100)
-  isActive       Boolean           @default(true) @map("is_active")
-  createdOn      DateTime          @default(now()) @map("created_on") @db.Timestamp(6)
-  updatedOn      DateTime?         @updatedAt @map("updated_on") @db.Timestamp(6)
-  deletedOn      DateTime?         @map("deleted_on") @db.Timestamp(6)
-  bikes          Bike[]
-  comment        comment[]
-  intervention   intervention[]
-  addresses      Address[]
-  userPermission user_permission[]
-  userRole       user_role[]
+  id                    Int               @id @default(autoincrement())
+  email                 String            @unique @db.VarChar(255)
+  password              String            @db.VarChar(255)
+  firstName             String            @map("first_name") @db.VarChar(100)
+  lastName              String            @map("last_name") @db.VarChar(100)
+  isActive              Boolean           @default(true) @map("is_active")
+  createdOn             DateTime          @default(now()) @map("created_on") @db.Timestamp(6)
+  updatedOn             DateTime?         @updatedAt @map("updated_on") @db.Timestamp(6)
+  deletedOn             DateTime?         @map("deleted_on") @db.Timestamp(6)
+  bikes                 Bike[]
+  comment               comment[]
+  mechanicInterventions intervention[]
+  addresses             Address[]
+  userPermission        user_permission[]
+  userRole              user_role[]
 
   @@map("app_user")
 }
@@ -105,65 +105,60 @@ model file {
 }
 
 model Address {
-  id          Int           @id @default(autoincrement())
-  number      String?       @db.VarChar(50)
-  street      String        @db.VarChar(150)
-  postalCode  String        @map("postal_code") @db.VarChar(10)
-  locality    String        @db.VarChar(100)
-  region      String?       @db.VarChar(100)
-  country     String        @default("France") @db.VarChar(100)
-  createdOn   DateTime      @default(now()) @map("created_on") @db.Timestamp(6)
-  deletedOn   DateTime?     @map("deleted_on") @db.Timestamp(6)
-  userId      Int?          @map("user_id")
-  zoneId      Int?          @map("zone_id")
-  appUser     AppUser?      @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  companyInfo company_info?
-  zone        zone?         @relation(fields: [zoneId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id            Int            @id @default(autoincrement())
+  number        String?        @db.VarChar(50)
+  street        String         @db.VarChar(150)
+  postalCode    String         @map("postal_code") @db.VarChar(10)
+  locality      String         @db.VarChar(100)
+  region        String?        @db.VarChar(100)
+  country       String         @default("France") @db.VarChar(100)
+  createdOn     DateTime       @default(now()) @map("created_on") @db.Timestamp(6)
+  deletedOn     DateTime?      @map("deleted_on") @db.Timestamp(6)
+  userId        Int?           @map("user_id")
+  zoneId        Int?           @map("zone_id")
+  interventions intervention[]
+  appUser       AppUser?       @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  companyInfo   company_info?
+  zone          zone?          @relation(fields: [zoneId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([userId])
   @@map("full_address")
 }
 
-model interval_ {
-  id           Int            @id @default(autoincrement())
-  startDate    DateTime       @map("start_date") @db.Timestamp(6)
-  endDate      DateTime       @map("end_date") @db.Timestamp(6)
-  intervention intervention[]
-}
-
 model intervention {
-  id             Int                 @id @default(autoincrement())
-  status         intervention_status
-  isCancelled    Boolean?            @map("is_cancelled")
-  cancelledOn    DateTime?           @map("cancelled_on") @db.Timestamp(6)
-  createdOn      DateTime            @default(now()) @map("created_on") @db.Timestamp(6)
-  updatedOn      DateTime?           @updatedAt @map("updated_on") @db.Timestamp(6)
-  deletedOn      DateTime?           @map("deleted_on") @db.Timestamp(6)
-  interventionId Int                 @map("intervention_id")
-  jobId          Int                 @map("job_id")
-  mechanicId     Int                 @map("mechanic_id")
-  cycleId        Int                 @map("cycle_id")
-  comment        comment[]
-  file           file[]
-  bike           Bike                @relation(fields: [cycleId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  interval_      interval_           @relation(fields: [interventionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  job            job                 @relation(fields: [jobId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  appUser        AppUser             @relation(fields: [mechanicId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  payment        payment[]
+  id          Int                 @id @default(autoincrement())
+  status      intervention_status @default(pending)
+  startsAt    DateTime            @map("starts_at") @db.Timestamptz(6)
+  endsAt      DateTime            @map("ends_at") @db.Timestamptz(6)
+  cancelledOn DateTime?           @map("cancelled_on") @db.Timestamp(6)
+  createdOn   DateTime            @default(now()) @map("created_on") @db.Timestamp(6)
+  updatedOn   DateTime?           @updatedAt @map("updated_on") @db.Timestamp(6)
+  deletedOn   DateTime?           @map("deleted_on") @db.Timestamp(6)
+  jobId       Int                 @map("job_id")
+  mechanicId  Int                 @map("mechanic_id")
+  bikeId      Int                 @map("bike_id")
+  addressId   Int                 @map("address_id")
+  comment     comment[]
+  file        file[]
+  address     Address             @relation(fields: [addressId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  bike        Bike                @relation(fields: [bikeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  job         job                 @relation(fields: [jobId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  mechanic    AppUser             @relation(fields: [mechanicId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  payment     payment[]
 }
 
 model job {
-  id           Int            @id @default(autoincrement())
-  name         String         @db.VarChar(100)
-  price        Decimal        @db.Decimal(6, 2)
-  duration     String         @db.VarChar(50)
-  intervention intervention[]
+  id              Int            @id @default(autoincrement())
+  name            String         @db.VarChar(100)
+  price           Decimal        @db.Decimal(6, 2)
+  durationMinutes Int            @map("duration_minutes")
+  intervention    intervention[]
 }
 
 model payment {
   id             Int            @id @default(autoincrement())
-  status         payment_status
-  type           payment_type
+  status         payment_status @default(awaiting)
+  type           payment_type?
   amount         Decimal        @db.Decimal(8, 2)
   createdOn      DateTime       @default(now()) @map("created_on") @db.Timestamp(6)
   updatedOn      DateTime?      @updatedAt @map("updated_on") @db.Timestamp(6)
