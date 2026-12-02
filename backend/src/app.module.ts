@@ -11,6 +11,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { CatalogModule } from './catalog/catalog.module';
 import { AddressesModule } from './addresses/addresses.module';
+import { InterventionsModule } from './interventions/interventions.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { AddressesModule } from './addresses/addresses.module';
     PrismaModule,
     CatalogModule,
     AddressesModule,
+    InterventionsModule,
   ],
   controllers: [AppController],
   providers: [
