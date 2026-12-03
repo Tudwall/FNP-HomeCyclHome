@@ -1,5 +1,10 @@
-import { Controller, Get } from '@nestjs/common';
+import { Body, Controller, Get, Post } from '@nestjs/common';
 import { InterventionsService } from './interventions.service';
+import {
+  type AuthUser,
+  CurrentUser,
+} from 'src/auth/decorators/current-user.decorator';
+import { CreateInterventionDto } from './dto/create-intervention.dto';
 
 @Controller('interventions')
 export class InterventionsController {
@@ -8,5 +13,10 @@ export class InterventionsController {
   @Get('slots')
   findAvailableSlots() {
     return this.interventionsService.findAvailableSlots();
+  }
+
+  @Post()
+  create(@CurrentUser() user: AuthUser, @Body() dto: CreateInterventionDto) {
+    return this.interventionsService.create(user.userId, dto);
   }
 }

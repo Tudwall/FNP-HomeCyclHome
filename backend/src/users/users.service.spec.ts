@@ -10,6 +10,7 @@ describe('UsersService', () => {
       create: jest.Mock;
       findMany: jest.Mock;
       findUnique: jest.Mock;
+      findFirst: jest.Mock;
       update: jest.Mock;
     };
     bike: {
@@ -27,6 +28,7 @@ describe('UsersService', () => {
         create: jest.fn(),
         findMany: jest.fn(),
         findUnique: jest.fn(),
+        findFirst: jest.fn(),
         update: jest.fn(),
       },
       bike: { updateMany: jest.fn() },
@@ -205,6 +207,26 @@ describe('UsersService', () => {
         select: { id: true },
       });
       expect(result).toEqual({ id: 1 });
+    });
+  });
+
+  describe('findFirstActiveByRole', () => {
+    it('cherche le premier user actif ayant le rôle', async () => {
+      const user = { id: 2 };
+      prisma.appUser.findFirst.mockResolvedValue(user);
+
+      const result = await service.findFirstActiveByRole('mechanic');
+
+      expect(prisma.appUser.findFirst).toHaveBeenCalledWith({
+        where: {
+          deletedOn: null,
+          isActive: true,
+          userRole: { some: { role: { label: 'mechanic' } } },
+        },
+        select: { id: true },
+        orderBy: { id: 'asc' },
+      });
+      expect(result).toBe(user);
     });
   });
 });

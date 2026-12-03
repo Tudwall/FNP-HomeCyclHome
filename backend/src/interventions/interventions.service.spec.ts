@@ -1,13 +1,35 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { InterventionsService } from './interventions.service';
 import { PrismaService } from 'prisma/prisma.service';
+import { Prisma } from 'src/generated/prisma/client';
+import { AddressesService } from 'src/addresses/addresses.service';
+import {
+  BadRequestException,
+  InternalServerErrorException,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { BikesService } from 'src/bikes/bikes.service';
+import { UsersService } from 'src/users/users.service';
 
 describe('InterventionsService', () => {
   let service: InterventionsService;
-  let prisma: { intervention: { findMany: jest.Mock } };
+  let prisma: {
+    intervention: { findMany: jest.Mock; create: jest.Mock };
+    job: { findUnique: jest.Mock };
+  };
+  let addressesService: { findActive: jest.Mock };
+  let bikesService: { findOne: jest.Mock };
+  let usersService: { findFirstActiveByRole: jest.Mock };
 
   beforeEach(async () => {
-    prisma = { intervention: { findMany: jest.fn() } };
+    prisma = {
+      intervention: { findMany: jest.fn(), create: jest.fn() },
+      job: { findUnique: jest.fn() },
+    };
+    addressesService = { findActive: jest.fn() };
+    bikesService = { findOne: jest.fn() };
+    usersService = { findFirstActiveByRole: jest.fn() };
     jest
       .spyOn(Temporal.Now, 'instant')
       .mockReturnValue(Temporal.Instant.from('2027-03-22T07:00:00Z'));
@@ -16,6 +38,9 @@ describe('InterventionsService', () => {
       providers: [
         InterventionsService,
         { provide: PrismaService, useValue: prisma },
+        { provide: AddressesService, useValue: addressesService },
+        { provide: BikesService, useValue: bikesService },
+        { provide: UsersService, useValue: usersService },
       ],
     }).compile();
 
@@ -60,6 +85,110 @@ describe('InterventionsService', () => {
         { startsAt: '2027-03-22T08:00:00Z', endsAt: '2027-03-22T09:00:00Z' },
         { startsAt: '2027-03-22T10:00:00Z', endsAt: '2027-03-22T11:00:00Z' },
       ]);
+    });
+  });
+
+  describe('create', () => {
+    const USER_ID = 1;
+    const dto = { bikeId: 3, jobId: 4, startsAt: '2027-03-22T08:00:00Z' };
+    const price = new Prisma.Decimal('50');
+
+    beforeEach(() => {
+      bikesService.findOne.mockResolvedValue({ id: 3 });
+      prisma.job.findUnique.mockResolvedValue({ id: 4, price });
+      addressesService.findActive.mockResolvedValue({ id: 5 });
+      usersService.findFirstActiveByRole.mockResolvedValue({ id: 2 });
+      prisma.intervention.create.mockResolvedValue({
+        id: 10,
+        status: 'pending',
+      });
+    });
+
+    it('refuse hors grille sans interroger la db', async () => {
+      await expect(
+        service.create(USER_ID, { ...dto, startsAt: '2027-03-22T08:30:00Z' }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(bikesService.findOne).not.toHaveBeenCalled();
+      expect(prisma.intervention.create).not.toHaveBeenCalled();
+    });
+
+    it('refuse un créneau à moins de 60 minutes', async () => {
+      jest
+        .spyOn(Temporal.Now, 'instant')
+        .mockReturnValue(Temporal.Instant.from('2027-03-22T07:01:00Z'));
+
+      await expect(service.create(USER_ID, dto)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it("vérifie le vélo via bikesService avec l'id de l'user", async () => {
+      await service.create(USER_ID, dto);
+
+      expect(bikesService.findOne).toHaveBeenCalledWith(USER_ID, 3);
+    });
+
+    it("propage l'erreur si le vélo est introuvable sans rien créer", async () => {
+      const notFound = new Error('P2025');
+      bikesService.findOne.mockRejectedValue(notFound);
+
+      await expect(service.create(USER_ID, dto)).rejects.toBe(notFound);
+      expect(prisma.intervention.create).not.toHaveBeenCalled();
+    });
+
+    it('prestation introuvable -> 404', async () => {
+      prisma.job.findUnique.mockResolvedValue(null);
+
+      await expect(service.create(USER_ID, dto)).rejects.toThrow(
+        new NotFoundException('Prestation introuvable'),
+      );
+      expect(prisma.intervention.create).not.toHaveBeenCalled();
+    });
+
+    it('user sans adresse active -> 422', async () => {
+      addressesService.findActive.mockResolvedValue(null);
+
+      await expect(service.create(USER_ID, dto)).rejects.toThrow(
+        UnprocessableEntityException,
+      );
+      expect(addressesService.findActive).toHaveBeenCalledWith(USER_ID);
+      expect(prisma.intervention.create).not.toHaveBeenCalled();
+    });
+
+    it("crée l'intervention et son paiement au prix de la prestation", async () => {
+      const result = await service.create(USER_ID, dto);
+
+      expect(prisma.intervention.create).toHaveBeenCalledWith({
+        data: {
+          startsAt: new Date('2027-03-22T08:00:00Z'),
+          endsAt: new Date('2027-03-22T09:00:00Z'),
+          bikeId: 3,
+          jobId: 4,
+          addressId: 5,
+          mechanicId: 2,
+          payment: { create: { amount: price } },
+        },
+        select: { id: true, status: true },
+      });
+      expect(result).toEqual({
+        id: 10,
+        status: 'pending',
+        startsAt: '2027-03-22T08:00:00Z',
+        endsAt: '2027-03-22T09:00:00Z',
+      });
+    });
+
+    it('aucun mécanicien actif -> 500', async () => {
+      usersService.findFirstActiveByRole.mockResolvedValue(null);
+
+      await expect(service.create(USER_ID, dto)).rejects.toThrow(
+        InternalServerErrorException,
+      );
+      expect(usersService.findFirstActiveByRole).toHaveBeenCalledWith(
+        'mechanic',
+      );
+      expect(prisma.intervention.create).not.toHaveBeenCalled();
     });
   });
 });

@@ -26,10 +26,17 @@ describe('Interventions (e2e)', () => {
   let bikeId: number;
   let addressId: number;
 
-  async function cleanUp() {
-    await prisma.intervention.deleteMany({
-      where: { mechanic: { email: { endsWith: DOMAIN } } },
+  const ownedByFixture = { bike: { appUser: { email: { endsWith: DOMAIN } } } };
+
+  async function deleteInterventions() {
+    await prisma.payment.deleteMany({
+      where: { intervention: ownedByFixture },
     });
+    await prisma.intervention.deleteMany({ where: ownedByFixture });
+  }
+
+  async function cleanUp() {
+    await deleteInterventions();
     await prisma.bike.deleteMany({
       where: { appUser: { email: { endsWith: DOMAIN } } },
     });
@@ -129,7 +136,7 @@ describe('Interventions (e2e)', () => {
   });
 
   afterEach(async () => {
-    await prisma.intervention.deleteMany({ where: { mechanicId } });
+    await deleteInterventions();
   });
 
   afterAll(async () => {
