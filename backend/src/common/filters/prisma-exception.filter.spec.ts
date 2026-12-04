@@ -86,7 +86,9 @@ describe('PrismaExceptionFilter', () => {
     );
   });
 
-  it('code inconnu -> 500', () => {
+  it('code inconnu -> 500, erreur journalisée', () => {
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+
     filter.catch(buildError('P9999'), host);
 
     expect(reply).toHaveBeenCalledWith(
@@ -94,5 +96,6 @@ describe('PrismaExceptionFilter', () => {
       expect.objectContaining({ statusCode: HttpStatus.INTERNAL_SERVER_ERROR }),
       HttpStatus.INTERNAL_SERVER_ERROR,
     );
+    expect(error).toHaveBeenCalledWith('Erreur Prisma non mappée P9999: boom');
   });
 });
