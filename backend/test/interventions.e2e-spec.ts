@@ -10,6 +10,8 @@ import { SLOT_HOURS, TIMEZONE } from 'src/interventions/slots';
 const DOMAIN = '@interventions-e2e.test';
 const REF = 'E2E interventions';
 const HOUR_MS = 60 * 60 * 1000;
+const MECHANIC_ROLE_ID = 2;
+const UNKNOWN_ID = 2147483647;
 
 type Slot = { startsAt: string; endsAt: string };
 
@@ -19,11 +21,13 @@ describe('Interventions (e2e)', () => {
   let prisma: PrismaService;
 
   const email = `email${DOMAIN}`;
+  const otherEmail = `other${DOMAIN}`;
   const password = 'password123';
 
   let mechanicId: number;
   let jobId: number;
   let bikeId: number;
+  let otherBikeId: number;
   let addressId: number;
 
   const ownedByFixture = { bike: { appUser: { email: { endsWith: DOMAIN } } } };
@@ -43,6 +47,9 @@ describe('Interventions (e2e)', () => {
     await prisma.address.deleteMany({
       where: { appUser: { email: { endsWith: DOMAIN } } },
     });
+    await prisma.user_role.deleteMany({
+      where: { appUser: { email: { endsWith: DOMAIN } } },
+    });
     await prisma.appUser.deleteMany({ where: { email: { endsWith: DOMAIN } } });
     await prisma.bikeModel.deleteMany({ where: { name: { startsWith: REF } } });
     await prisma.bikeBrand.deleteMany({ where: { name: { startsWith: REF } } });
@@ -50,9 +57,25 @@ describe('Interventions (e2e)', () => {
     await prisma.job.deleteMany({ where: { name: { startsWith: REF } } });
   }
 
-  async function fetchSlots(): Promise<Slot[]> {
+  async function signup(userEmail: string): Promise<number> {
+    const res = await request(server)
+      .post('/auth/signup')
+      .send({ email: userEmail, password, firstName: 'A', lastName: 'B' })
+      .expect(201);
+    return (res.body as { id: number }).id;
+  }
+
+  async function loggedAgent(userEmail = email) {
     const agent = request.agent(server);
-    await agent.post('/auth/login').send({ email, password }).expect(200);
+    await agent
+      .post('/auth/login')
+      .send({ email: userEmail, password })
+      .expect(200);
+    return agent;
+  }
+
+  async function fetchSlots(): Promise<Slot[]> {
+    const agent = await loggedAgent();
     const res = await agent.get('/interventions/slots').expect(200);
     return res.body as Slot[];
   }
@@ -84,11 +107,8 @@ describe('Interventions (e2e)', () => {
     prisma = app.get(PrismaService);
     await cleanUp();
 
-    const signup = await request(server)
-      .post('/auth/signup')
-      .send({ email, password, firstName: 'A', lastName: 'B' })
-      .expect(201);
-    const clientId = (signup.body as { id: number }).id;
+    const clientId = await signup(email);
+    const otherId = await signup(otherEmail);
 
     mechanicId = (
       await prisma.appUser.create({
@@ -100,6 +120,15 @@ describe('Interventions (e2e)', () => {
         },
       })
     ).id;
+
+    await prisma.role.upsert({
+      where: { id: MECHANIC_ROLE_ID },
+      update: {},
+      create: { id: MECHANIC_ROLE_ID, label: 'mechanic' },
+    });
+    await prisma.user_role.create({
+      data: { userId: mechanicId, roleId: MECHANIC_ROLE_ID },
+    });
 
     const typeId = (
       await prisma.bikeType.create({ data: { name: `${REF} type` } })
@@ -118,6 +147,13 @@ describe('Interventions (e2e)', () => {
         data: { bikeModelId, typeId, userId: clientId },
       })
     ).id;
+
+    otherBikeId = (
+      await prisma.bike.create({
+        data: { bikeModelId, typeId, userId: otherId },
+      })
+    ).id;
+
     addressId = (
       await prisma.address.create({
         data: {
@@ -170,7 +206,7 @@ describe('Interventions (e2e)', () => {
     });
   });
 
-  it("un créneau réservé n'est plus disponible mais les précédents et suivant si", async () => {
+  it("un créneau réservé n'est plus disponible, ses voisins le restent", async () => {
     const before = await fetchSlots();
     const previous = before[9];
     const target = before[10];
@@ -192,5 +228,92 @@ describe('Interventions (e2e)', () => {
     const after = await fetchSlots();
 
     expect(after).toContainEqual(target);
+  });
+
+  describe('POST /interventions', () => {
+    it('sans cookie -> 401', async () => {
+      await request(server).post('/interventions').send({}).expect(401);
+    });
+
+    it('201 -> intervention en attente, payment créé et créneau retiré', async () => {
+      const target = (await fetchSlots())[10];
+      const agent = await loggedAgent();
+
+      const res = await agent
+        .post('/interventions')
+        .send({ bikeId, jobId, startsAt: target.startsAt })
+        .expect(201);
+      const body = res.body as {
+        id: number;
+        status: string;
+        startsAt: string;
+        endsAt: string;
+      };
+
+      expect(body).toMatchObject({
+        status: 'pending',
+        startsAt: target.startsAt,
+        endsAt: target.endsAt,
+      });
+      const payment = await prisma.payment.findFirstOrThrow({
+        where: { interventionId: body.id },
+      });
+      expect(payment.status).toBe('awaiting');
+      expect(payment.type).toBeNull();
+      expect(payment.amount.toFixed(2)).toBe('50.00');
+      expect(await fetchSlots()).not.toContainEqual(target);
+    });
+
+    it('même créneau réservé deux fois -> 409', async () => {
+      const target = (await fetchSlots())[10];
+      const agent = await loggedAgent();
+      const body = { bikeId, jobId, startsAt: target.startsAt };
+
+      await agent.post('/interventions').send(body).expect(201);
+      await agent.post('/interventions').send(body).expect(409);
+    });
+
+    it('créneau hors grille -> 400', async () => {
+      const target = (await fetchSlots())[10];
+      const startsAt = Temporal.Instant.from(target.startsAt)
+        .add({ minutes: 30 })
+        .toString();
+      const agent = await loggedAgent();
+
+      await agent
+        .post('/interventions')
+        .send({ bikeId, jobId, startsAt })
+        .expect(400);
+    });
+
+    it("vélo d'un autre utilisateur -> 404", async () => {
+      const target = (await fetchSlots())[10];
+      const agent = await loggedAgent();
+
+      await agent
+        .post('/interventions')
+        .send({ bikeId: otherBikeId, jobId, startsAt: target.startsAt })
+        .expect(404);
+    });
+
+    it('prestation inexistante -> 404', async () => {
+      const target = (await fetchSlots())[10];
+      const agent = await loggedAgent();
+
+      await agent
+        .post('/interventions')
+        .send({ bikeId, jobId: UNKNOWN_ID, startsAt: target.startsAt })
+        .expect(404);
+    });
+
+    it('utilisateur sans adresse active -> 422', async () => {
+      const target = (await fetchSlots())[10];
+      const agent = await loggedAgent(otherEmail);
+
+      await agent
+        .post('/interventions')
+        .send({ bikeId: otherBikeId, jobId, startsAt: target.startsAt })
+        .expect(422);
+    });
   });
 });
