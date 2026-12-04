@@ -57,8 +57,8 @@ jobs:
         run: npm ci
 
       - name: Audit production dependencies
-        if: github.base_ref == 'main' || github.ref == 'ref/heads/main'
-        run: npm audit --omit-dev --audit-level=high
+        if: github.base_ref == 'main' || github.ref == 'refs/heads/main'
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Generate Prisma client
         run: npx prisma generate
@@ -103,8 +103,8 @@ jobs:
         run: npm ci
 
       - name: Audit production dependencies
-        if: github.base_ref == 'main' || github.ref == 'ref/heads/main'
-        run: npm audit --omit-dev --audit-level=high
+        if: github.base_ref == 'main' || github.ref == 'refs/heads/main'
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Type check
         run: npx tsc --noEmit
