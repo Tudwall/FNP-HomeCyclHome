@@ -1,7 +1,5 @@
 import { z } from "zod";
-
-const selectedId = (message: string) =>
-	z.coerce.number({ error: message }).int(message).positive(message);
+import { selectedId } from "./common";
 
 export const bikeSchema = z.object({
 	bikeModelId: selectedId("Choisissez un modèle"),
