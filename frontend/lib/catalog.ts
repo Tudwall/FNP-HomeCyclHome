@@ -25,3 +25,12 @@ export const getBikeTypes = cache(() =>
 export const getBikeBrands = cache(() =>
 	apiFetch<BikeBrand[]>("/catalog/bike-brands"),
 );
+
+export type Job = {
+	id: number;
+	name: string;
+	price: string;
+	durationMinutes: number;
+};
+
+export const getJobs = cache(() => apiFetch<Job[]>("/catalog/jobs"));
