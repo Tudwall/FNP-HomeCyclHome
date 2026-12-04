@@ -1,0 +1,97 @@
+import {
+  BadRequestException,
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { PrismaService } from 'prisma/prisma.service';
+import { buildSlots } from './slots';
+import { AddressesService } from 'src/addresses/addresses.service';
+import { CreateInterventionDto } from './dto/create-intervention.dto';
+import { BikesService } from 'src/bikes/bikes.service';
+import { UsersService } from 'src/users/users.service';
+
+const MECHANIC_ROLE = 'mechanic';
+
+@Injectable()
+export class InterventionsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly addressesService: AddressesService,
+    private readonly bikesService: BikesService,
+    private readonly usersService: UsersService,
+  ) {}
+
+  private async findMechanicId() {
+    const mechanic =
+      await this.usersService.findFirstActiveByRole(MECHANIC_ROLE);
+    if (!mechanic) {
+      throw new InternalServerErrorException('Aucun mécanicien configuré');
+    }
+    return mechanic.id;
+  }
+
+  async create(userId: number, dto: CreateInterventionDto) {
+    const slot = buildSlots(Temporal.Now.instant()).find(
+      (s) => s.startsAt.toString() === dto.startsAt,
+    );
+    if (!slot) throw new BadRequestException('Créneau invalide');
+
+    const [bike, job, address] = await Promise.all([
+      this.bikesService.findOne(userId, dto.bikeId),
+      this.prisma.job.findUnique({
+        where: { id: dto.jobId },
+        select: { id: true, price: true },
+      }),
+      this.addressesService.findActive(userId),
+    ]);
+
+    if (!job) throw new NotFoundException('Prestation introuvable');
+    if (!address)
+      throw new UnprocessableEntityException('Adresse requise pour réserver');
+
+    const mechanicId = await this.findMechanicId();
+
+    const intervention = await this.prisma.intervention.create({
+      data: {
+        startsAt: new Date(slot.startsAt.epochMilliseconds),
+        endsAt: new Date(slot.endsAt.epochMilliseconds),
+        bikeId: bike.id,
+        jobId: job.id,
+        addressId: address.id,
+        mechanicId,
+        payment: { create: { amount: job.price } },
+      },
+      select: { id: true, status: true },
+    });
+
+    return {
+      ...intervention,
+      startsAt: slot.startsAt.toString(),
+      endsAt: slot.endsAt.toString(),
+    };
+  }
+
+  async findAvailableSlots() {
+    const slots = buildSlots(Temporal.Now.instant());
+    const taken = await this.prisma.intervention.findMany({
+      where: {
+        cancelledOn: null,
+        startsAt: {
+          gte: new Date(slots[0].startsAt.epochMilliseconds),
+          lte: new Date(slots[slots.length - 1].startsAt.epochMilliseconds),
+        },
+      },
+      select: { startsAt: true },
+    });
+    const takenStarts = new Set(taken.map((i) => i.startsAt.getTime()));
+
+    return slots
+      .filter((slot) => !takenStarts.has(slot.startsAt.epochMilliseconds))
+      .map((slot) => ({
+        startsAt: slot.startsAt.toString(),
+        endsAt: slot.endsAt.toString(),
+      }));
+  }
+}

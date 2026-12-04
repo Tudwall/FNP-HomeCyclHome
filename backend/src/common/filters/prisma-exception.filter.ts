@@ -28,25 +28,23 @@ export class PrismaExceptionFilter implements ExceptionFilter {
 
   private map(e: PrismaClientKnownRequestError) {
     switch (e.code) {
-      case 'P2025': // Introuvable
+      case 'P2025':
         return { status: HttpStatus.NOT_FOUND, message: 'Resource not found' };
       case 'P2002': {
-        // Conflit
-        const target = (e.meta?.target as string[] | undefined)?.join(', ');
+        const target =
+          (e.meta?.target as string[] | undefined)?.join(', ') ?? 'inconnue';
+        this.logger.warn(`Contrainte unique violée : ${target}`);
         return {
           status: HttpStatus.CONFLICT,
-          message: target
-            ? `Unique constraint failed on ${target}`
-            : 'Unique constraint failed',
+          message: 'Resource already exists',
         };
       }
-      case 'P2003': // FK invalide
+      case 'P2003':
         return {
           status: HttpStatus.BAD_REQUEST,
           message: 'Related record not found',
         };
       default:
-        // Sans ce log, une panne de base devient indiagnosticable en production.
         this.logger.error(`Erreur Prisma non mappée ${e.code}: ${e.message}`);
         return {
           status: HttpStatus.INTERNAL_SERVER_ERROR,

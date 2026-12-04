@@ -33,6 +33,18 @@ export class UsersService {
     });
   }
 
+  findFirstActiveByRole(label: string) {
+    return this.prisma.appUser.findFirst({
+      where: {
+        deletedOn: null,
+        isActive: true,
+        userRole: { some: { role: { label } } },
+      },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+  }
+
   update(id: number, updateUserDto: UpdateUserDto) {
     return this.prisma.appUser.update({
       where: { id, deletedOn: null },

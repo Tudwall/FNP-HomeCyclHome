@@ -1,3 +1,4 @@
+import { Decimal } from '@prisma/client/runtime/client';
 export class PrismaClient {}
 
 export class PrismaClientKnownRequestError extends Error {
@@ -13,4 +14,4 @@ export class PrismaClientKnownRequestError extends Error {
   }
 }
 
-export const Prisma = { PrismaClientKnownRequestError };
+export const Prisma = { PrismaClientKnownRequestError, Decimal };

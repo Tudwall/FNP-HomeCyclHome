@@ -1,18 +1,21 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { CatalogService } from './catalog.service';
 import { PrismaService } from 'prisma/prisma.service';
+import { Prisma } from 'src/generated/prisma/client';
 
 describe('CatalogService', () => {
   let service: CatalogService;
   let prisma: {
     bikeType: { findMany: jest.Mock };
     bikeBrand: { findMany: jest.Mock };
+    job: { findMany: jest.Mock };
   };
 
   beforeEach(async () => {
     prisma = {
       bikeType: { findMany: jest.fn() },
       bikeBrand: { findMany: jest.fn() },
+      job: { findMany: jest.fn() },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -60,6 +63,29 @@ describe('CatalogService', () => {
         orderBy: { name: 'asc' },
       });
       expect(result).toBe(brands);
+    });
+  });
+
+  describe('findJobs', () => {
+    it('renvoie les prestations triées par nom, prix formaté sur 2 décimales', async () => {
+      prisma.job.findMany.mockResolvedValue([
+        {
+          id: 1,
+          name: 'Révision',
+          price: new Prisma.Decimal('79.5'),
+          durationMinutes: 60,
+        },
+      ]);
+
+      const result = await service.findJobs();
+
+      expect(prisma.job.findMany).toHaveBeenCalledWith({
+        select: { id: true, name: true, price: true, durationMinutes: true },
+        orderBy: { name: 'asc' },
+      });
+      expect(result).toEqual([
+        { id: 1, name: 'Révision', price: '79.50', durationMinutes: 60 },
+      ]);
     });
   });
 });
