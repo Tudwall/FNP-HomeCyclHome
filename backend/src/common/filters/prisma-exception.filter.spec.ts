@@ -1,4 +1,4 @@
-import { ArgumentsHost, HttpStatus } from '@nestjs/common';
+import { ArgumentsHost, HttpStatus, Logger } from '@nestjs/common';
 import { PrismaExceptionFilter } from './prisma-exception.filter';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Prisma } from 'src/generated/prisma/client';
@@ -23,6 +23,8 @@ describe('PrismaExceptionFilter', () => {
     } as unknown as ArgumentsHost;
   });
 
+  afterEach(() => jest.restoreAllMocks());
+
   const buildError = (code: string, meta?: Record<string, unknown>) =>
     new Prisma.PrismaClientKnownRequestError('boom', {
       code,
@@ -44,26 +46,34 @@ describe('PrismaExceptionFilter', () => {
     );
   });
 
-  it('P2002 -> 409 avec cible dans le message', () => {
+  it('P2002 -> 409 sans exposer la contrainte, cible journalisée', () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+
     filter.catch(buildError('P2002', { target: ['email'] }), host);
 
     expect(reply).toHaveBeenCalledWith(
       response,
-      expect.objectContaining({
+      {
         statusCode: HttpStatus.CONFLICT,
-        message: 'Unique constraint failed on email',
-      }),
+        message: 'Resource already exists',
+        error: 'CONFLICT',
+      },
       HttpStatus.CONFLICT,
     );
+    expect(warn).toHaveBeenCalledWith('Contrainte unique violée : email');
   });
 
-  it('P2002 sans meta.target -> message générique', () => {
+  it('P2002 sans meta.target -> 409, cible inconnue journalisée', () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+
     filter.catch(buildError('P2002'), host);
+
     expect(reply).toHaveBeenCalledWith(
       response,
-      expect.objectContaining({ message: 'Unique constraint failed' }),
+      expect.objectContaining({ message: 'Resource already exists' }),
       HttpStatus.CONFLICT,
     );
+    expect(warn).toHaveBeenCalledWith('Contrainte unique violée : inconnue');
   });
 
   it('P2003 -> 400', () => {
