@@ -21,6 +21,11 @@
     "noImplicitAny": false,
     "strictBindCallApply": false,
     "noFallthroughCasesInSwitch": false,
-    "importHelpers": true
+    "importHelpers": true,
+    "strict": false,
+    "types": ["node", "jest"],
+    "lib": ["ES2023", "ESNext.Temporal"],
+    "ignoreDeprecations": "6.0",
+    "rootDir": "./"
   }
 }

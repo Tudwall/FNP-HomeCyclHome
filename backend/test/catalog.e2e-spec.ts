@@ -11,6 +11,7 @@ const REF = 'E2E CATALOG';
 
 type Named = { id: number; name: string };
 type Brand = Named & { models: Named[] };
+type Job = Named & { price: string; durationMinutes: number };
 
 describe('Catalog (e2e)', () => {
   let app: INestApplication;
@@ -24,6 +25,7 @@ describe('Catalog (e2e)', () => {
   let brandId: number;
   let modelAId: number;
   let modelBId: number;
+  let jobId: number;
 
   async function cleanUp() {
     await prisma.appUser.deleteMany({
@@ -32,6 +34,7 @@ describe('Catalog (e2e)', () => {
     await prisma.bikeModel.deleteMany({ where: { name: { startsWith: REF } } });
     await prisma.bikeBrand.deleteMany({ where: { name: { startsWith: REF } } });
     await prisma.bikeType.deleteMany({ where: { name: { startsWith: REF } } });
+    await prisma.job.deleteMany({ where: { name: { startsWith: REF } } });
   }
 
   async function loggedAgent() {
@@ -71,6 +74,12 @@ describe('Catalog (e2e)', () => {
       })
     ).id;
 
+    jobId = (
+      await prisma.job.create({
+        data: { name: `${REF} job`, price: '79.5', durationMinutes: 60 },
+      })
+    ).id;
+
     await request(server)
       .post('/auth/signup')
       .send({ email, password, firstName: 'A', lastName: 'B' })
@@ -89,6 +98,10 @@ describe('Catalog (e2e)', () => {
 
     it('GET /bike-brands -> 401', async () => {
       await request(server).get('/catalog/bike-brands').expect(401);
+    });
+
+    it('GET /jobs -> 401', async () => {
+      await request(server).get('/catalog/jobs').expect(401);
     });
   });
 
@@ -116,6 +129,21 @@ describe('Catalog (e2e)', () => {
           { id: modelAId, name: `${REF} model A` },
           { id: modelBId, name: `${REF} model B` },
         ],
+      });
+    });
+  });
+
+  describe('GET /jobs', () => {
+    it('200 et prestation avec prix sur 2 décimales', async () => {
+      const agent = await loggedAgent();
+      const res = await agent.get('/catalog/jobs').expect(200);
+      const jobs = res.body as Job[];
+
+      expect(jobs).toContainEqual({
+        id: jobId,
+        name: `${REF} job`,
+        price: '79.50',
+        durationMinutes: 60,
       });
     });
   });

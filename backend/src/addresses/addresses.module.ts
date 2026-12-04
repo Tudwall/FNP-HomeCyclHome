@@ -5,5 +5,6 @@ import { AddressesService } from './addresses.service';
 @Module({
   providers: [AddressesService],
   controllers: [AddressesController],
+  exports: [AddressesService],
 })
 export class AddressesModule {}

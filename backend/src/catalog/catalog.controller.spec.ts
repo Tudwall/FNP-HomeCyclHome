@@ -4,10 +4,18 @@ import { CatalogService } from './catalog.service';
 
 describe('CatalogController', () => {
   let controller: CatalogController;
-  let service: { findTypes: jest.Mock; findBrands: jest.Mock };
+  let service: {
+    findTypes: jest.Mock;
+    findBrands: jest.Mock;
+    findJobs: jest.Mock;
+  };
 
   beforeEach(async () => {
-    service = { findTypes: jest.fn(), findBrands: jest.fn() };
+    service = {
+      findTypes: jest.fn(),
+      findBrands: jest.fn(),
+      findJobs: jest.fn(),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [CatalogController],
@@ -33,5 +41,13 @@ describe('CatalogController', () => {
     service.findBrands.mockResolvedValue(brands);
 
     await expect(controller.findBrands()).resolves.toBe(brands);
+  });
+
+  it('findJobs délègue au service', async () => {
+    const jobs = [
+      { id: 1, name: 'Révision', price: '79.5', durationMinutes: 60 },
+    ];
+    service.findJobs.mockResolvedValue(jobs);
+    await expect(controller.findJobs()).resolves.toBe(jobs);
   });
 });
