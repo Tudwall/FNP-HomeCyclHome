@@ -8,15 +8,15 @@ const COLUMNS = [
 		title: "Services",
 		links: [
 			{ href: "/#comment-ca-marche", label: "Comment ça marche" },
-			{ href: "/tarifs", label: "Tarifs" },
-			{ href: "/zones", label: "Zones d'interventions" },
+			{ href: "/reserver", label: "Réserver" },
 		],
 	},
 	{
 		title: "Légal",
 		links: [
-			{ href: "/contact", label: "Contact" },
 			{ href: "/mentions-legales", label: "Mentions légales" },
+			{ href: "/conditions", label: "Conditions d'utilisation" },
+			{ href: "/confidentialite", label: "Politique de confidentialité" },
 		],
 	},
 ] as const;

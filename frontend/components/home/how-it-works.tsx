@@ -12,7 +12,7 @@ const STEPS = [
 	{
 		number: "03",
 		title: "On arrive",
-		body: "Le mécanicien arrive à l'heure convenue avec otut le matériel nécessaire pour réparer votre vélo sur place.",
+		body: "Le mécanicien arrive à l'heure convenue avec tout le matériel nécessaire pour réparer votre vélo sur place.",
 	},
 ] as const;
 
