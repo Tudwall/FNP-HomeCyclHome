@@ -4,7 +4,7 @@ const FEATURES = [
 	{
 		icon: Zap,
 		title: "Rapidité",
-		body: "Intervention garatie sous 24 à 48h partout dans la métropole lyonnaise. Ne perdez plus une minute",
+		body: "Intervention garantie sous 24 à 48h partout dans la métropole lyonnaise. Ne perdez plus une minute",
 		highlighted: false,
 	},
 	{

@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState } from "react";
-import Link from "next/link";
 import { Mail } from "lucide-react";
 import { loginAction, type FormState } from "@/app/actions/auth";
 import { Field } from "@/components/ui/field";
@@ -38,14 +37,6 @@ export function LoginForm({ next }: { next?: string }) {
 				autoComplete="current-password"
 				required
 				errors={state.errors?.password}
-				action={
-					<Link
-						href="/mot-de-passe-oublie"
-						className="text-xs font-medium text-brand hover:underline"
-					>
-						Mot de passe oublié ?
-					</Link>
-				}
 			/>
 
 			<SubmitButton>Se connecter</SubmitButton>
