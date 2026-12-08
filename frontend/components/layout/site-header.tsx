@@ -8,7 +8,6 @@ import { LogoutButton } from "./logout-button";
 
 const NAV_ITEMS = [
 	{ href: "/", label: "Accueil" },
-	{ href: "/services", label: "Services" },
 	{ href: "/mon-compte", label: "Profil" },
 ] as const;
 

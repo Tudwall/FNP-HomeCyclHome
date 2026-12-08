@@ -43,10 +43,10 @@ export function Hero() {
 						/>
 					</Link>
 					<Link
-						href="/tarifs"
+						href="/#comment-ca-marche"
 						className="inline-flex items-center justify-center rounded-md border-2 border-white px-7 py-3.5 font-semibold text-white transition-colors hover:text-navy hover:bg-white"
 					>
-						Nos tarifs
+						Comment ça marche
 					</Link>
 				</div>
 			</div>
