@@ -6,13 +6,9 @@ import { getJobs } from "@/lib/catalog";
 import { getAvailableSlots, groupSlotsByDay } from "@/lib/interventions";
 import { BookingForm } from "@/components/interventions/booking-form";
 import { BookingPrerequisite } from "@/components/interventions/booking-prerequisite";
+import { priceFormat } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Réserver une intervention" };
-
-const priceFormat = new Intl.NumberFormat("fr-FR", {
-	style: "currency",
-	currency: "EUR",
-});
 
 function missingPrerequisite(hasBike: boolean, hasAddress: boolean) {
 	if (!hasBike) {
