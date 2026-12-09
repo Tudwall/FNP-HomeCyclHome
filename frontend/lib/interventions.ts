@@ -43,6 +43,37 @@ export const getAvailableSlots = cache(() =>
 	apiFetch<Slot[]>("/interventions/slots"),
 );
 
+export type InterventionStatus = "pending" | "done" | "cancelled";
+
+export type Intervention = {
+	id: number;
+	status: InterventionStatus;
+	startsAt: string;
+	endsAt: string;
+	job: { name: string };
+	bike: {
+		id: number;
+		bikeModel: { name: string; bikeBrand: { name: string } };
+	};
+	payment: { amount: string; status: "awaiting" | "processed" }[];
+};
+
+export const getMyInterventions = cache(() =>
+	apiFetch<Intervention[]>("/interventions"),
+);
+
+export function splitInterventions(
+	interventions: Intervention[],
+	now = Date.now(),
+) {
+	const isUpcoming = (i: Intervention) =>
+		i.status === "pending" && Date.parse(i.endsAt) > now;
+	return {
+		upcoming: interventions.filter(isUpcoming).toReversed(),
+		past: interventions.filter((i) => !isUpcoming(i)),
+	};
+}
+
 export function groupSlotsByDay(slots: Slot[]): SlotDay[] {
 	const days = Map.groupBy(slots, (slot) => toDateKey(new Date(slot.startsAt)));
 	return Array.from(days, ([date, daySlots]) => ({

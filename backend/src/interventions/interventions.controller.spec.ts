@@ -7,12 +7,14 @@ describe('InterventionsController', () => {
   let controller: InterventionsController;
   let service: {
     findAvailableSlots: jest.Mock;
+    findAll: jest.Mock;
     create: jest.Mock;
   };
 
   beforeEach(async () => {
     service = {
       findAvailableSlots: jest.fn(),
+      findAll: jest.fn(),
       create: jest.fn(),
     };
 
@@ -33,6 +35,16 @@ describe('InterventionsController', () => {
     service.findAvailableSlots.mockResolvedValue(availableSlots);
 
     await expect(controller.findAvailableSlots()).resolves.toBe(availableSlots);
+  });
+
+  it("findAll délègue au service avec l'id de l'user", async () => {
+    const interventions = [];
+    service.findAll.mockResolvedValue(interventions);
+
+    await expect(
+      controller.findAll({ userId: 1, email: 'a@test.com' }),
+    ).resolves.toBe(interventions);
+    expect(service.findAll).toHaveBeenCalledWith(1);
   });
 
   it("create délègue au service avec l'id de l'user", async () => {

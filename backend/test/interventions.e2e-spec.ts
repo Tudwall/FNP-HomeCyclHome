@@ -6,6 +6,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AppModule } from 'src/app.module';
 import { configureApp } from 'src/configure-app';
 import { SLOT_HOURS, TIMEZONE } from 'src/interventions/slots';
+import { MAX_UPCOMING_INTERVENTIONS } from 'src/interventions/interventions.service';
 
 const DOMAIN = '@interventions-e2e.test';
 const REF = 'E2E interventions';
@@ -14,6 +15,12 @@ const MECHANIC_ROLE_ID = 2;
 const UNKNOWN_ID = 2147483647;
 
 type Slot = { startsAt: string; endsAt: string };
+
+type BookOptions = {
+  cancelledOn?: Date | null;
+  deletedOn?: Date | null;
+  bike?: number;
+};
 
 describe('Interventions (e2e)', () => {
   let app: INestApplication;
@@ -80,15 +87,19 @@ describe('Interventions (e2e)', () => {
     return res.body as Slot[];
   }
 
-  function book(slot: Slot, cancelledOn: Date | null = null) {
+  function book(
+    slot: Slot,
+    { cancelledOn = null, deletedOn = null, bike = bikeId }: BookOptions = {},
+  ) {
     return prisma.intervention.create({
       data: {
         startsAt: new Date(slot.startsAt),
         endsAt: new Date(slot.endsAt),
         cancelledOn,
+        deletedOn,
         jobId,
         mechanicId,
-        bikeId,
+        bikeId: bike,
         addressId,
       },
     });
@@ -224,7 +235,7 @@ describe('Interventions (e2e)', () => {
     const before = await fetchSlots();
     const target = before[10];
 
-    await book(target, new Date());
+    await book(target, { cancelledOn: new Date() });
     const after = await fetchSlots();
 
     expect(after).toContainEqual(target);
@@ -314,6 +325,95 @@ describe('Interventions (e2e)', () => {
         .post('/interventions')
         .send({ bikeId: otherBikeId, jobId, startsAt: target.startsAt })
         .expect(422);
+    });
+  });
+
+  it('limite de réservations à venir atteinte -> 403', async () => {
+    const slots = await fetchSlots();
+    for (let i = 0; i < MAX_UPCOMING_INTERVENTIONS; i++) {
+      await book(slots[10 + i]);
+    }
+    const agent = await loggedAgent();
+
+    await agent
+      .post('/interventions')
+      .send({ bikeId, jobId, startsAt: slots[20].startsAt })
+      .expect(403);
+  });
+
+  it('les interventions annulées ne comptent pas dans la limite', async () => {
+    const slots = await fetchSlots();
+    for (let i = 0; i < MAX_UPCOMING_INTERVENTIONS; i++) {
+      await book(slots[10 + i], { cancelledOn: new Date() });
+    }
+    const agent = await loggedAgent();
+
+    await agent
+      .post('/interventions')
+      .send({ bikeId, jobId, startsAt: slots[20].startsAt })
+      .expect(201);
+  });
+
+  describe('GET /interventions', () => {
+    it('sans cookie -> 401', async () => {
+      await request(server).get('/interventions').expect(401);
+    });
+
+    it('ne renvoie que les interventions du client, de la plus récente à la plus ancienne', async () => {
+      const slots = await fetchSlots();
+      const earlier = await book(slots[10]);
+      const later = await book(slots[11]);
+      await book(slots[12], { bike: otherBikeId });
+      const agent = await loggedAgent();
+
+      const res = await agent.get('/interventions').expect(200);
+      const ids = (res.body as { id: number }[]).map((i) => i.id);
+
+      expect(ids).toEqual([later.id, earlier.id]);
+    });
+
+    it('garde les annulées, exclut les supprimées', async () => {
+      const slots = await fetchSlots();
+      const cancelled = await book(slots[10], { cancelledOn: new Date() });
+      await book(slots[11], { deletedOn: new Date() });
+      const agent = await loggedAgent();
+
+      const res = await agent.get('/interventions').expect(200);
+      const ids = (res.body as { id: number }[]).map((i) => i.id);
+
+      expect(ids).toEqual([cancelled.id]);
+    });
+
+    it('une réservation créée apparaît avec sa prestation, son vélo et son paiement', async () => {
+      const target = (await fetchSlots())[10];
+      const agent = await loggedAgent();
+      await agent
+        .post('/interventions')
+        .send({ bikeId, jobId, startsAt: target.startsAt })
+        .expect(201);
+
+      const res = await agent.get('/interventions').expect(200);
+      const [intervention] = res.body as {
+        startsAt: string;
+        endsAt: string;
+      }[];
+
+      expect(intervention).toMatchObject({
+        status: 'pending',
+        job: { name: `${REF} job` },
+        bike: {
+          id: bikeId,
+          bikeModel: {
+            name: `${REF} model`,
+            bikeBrand: { name: `${REF} brand` },
+          },
+        },
+        payment: [{ amount: '50', status: 'awaiting' }],
+      });
+      expect(Date.parse(intervention.startsAt)).toBe(
+        Date.parse(target.startsAt),
+      );
+      expect(Date.parse(intervention.endsAt)).toBe(Date.parse(target.endsAt));
     });
   });
 });

@@ -2,11 +2,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bike, UserRound } from "lucide-react";
+import { Bike, CalendarCheck, UserRound } from "lucide-react";
 
 const ITEMS = [
 	{ href: "/mon-compte", label: "Profil", icon: UserRound, exact: true },
 	{ href: "/mon-compte/velos", label: "Mes vélos", icon: Bike, exact: false },
+	{
+		href: "/mon-compte/interventions",
+		label: "Mes interventions",
+		icon: CalendarCheck,
+		exact: false,
+	},
 ] as const;
 
 export function AccountNav() {
