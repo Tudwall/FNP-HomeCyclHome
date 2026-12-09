@@ -10,6 +10,7 @@ import type { FormState } from "./auth";
 
 const BOOKING_ERRORS: Record<number, string> = {
 	400: "Ce créneau n'est plus disponible. Choisissez-en un autre.",
+	403: "Vous avez atteint le nombre maximum de réservations à venir.",
 	404: "Ce vélo ou cette prestation est introuvable.",
 	409: "Ce créneau vient d'être réservé. Choisissez-en un autre.",
 	422: "Renseignez votre adresse avant de réserver.",

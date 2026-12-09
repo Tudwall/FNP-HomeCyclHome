@@ -6,6 +6,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AppModule } from 'src/app.module';
 import { configureApp } from 'src/configure-app';
 import { SLOT_HOURS, TIMEZONE } from 'src/interventions/slots';
+import { MAX_UPCOMING_INTERVENTIONS } from 'src/interventions/interventions.service';
 
 const DOMAIN = '@interventions-e2e.test';
 const REF = 'E2E interventions';
@@ -325,6 +326,32 @@ describe('Interventions (e2e)', () => {
         .send({ bikeId: otherBikeId, jobId, startsAt: target.startsAt })
         .expect(422);
     });
+  });
+
+  it('limite de réservations à venir atteinte -> 403', async () => {
+    const slots = await fetchSlots();
+    for (let i = 0; i < MAX_UPCOMING_INTERVENTIONS; i++) {
+      await book(slots[10 + i]);
+    }
+    const agent = await loggedAgent();
+
+    await agent
+      .post('/interventions')
+      .send({ bikeId, jobId, startsAt: slots[20].startsAt })
+      .expect(403);
+  });
+
+  it('les interventions annulées ne comptent pas dans la limite', async () => {
+    const slots = await fetchSlots();
+    for (let i = 0; i < MAX_UPCOMING_INTERVENTIONS; i++) {
+      await book(slots[10 + i], { cancelledOn: new Date() });
+    }
+    const agent = await loggedAgent();
+
+    await agent
+      .post('/interventions')
+      .send({ bikeId, jobId, startsAt: slots[20].startsAt })
+      .expect(201);
   });
 
   describe('GET /interventions', () => {

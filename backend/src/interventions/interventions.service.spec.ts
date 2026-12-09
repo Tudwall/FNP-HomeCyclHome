@@ -1,5 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { InterventionsService } from './interventions.service';
+import {
+  InterventionsService,
+  MAX_UPCOMING_INTERVENTIONS,
+} from './interventions.service';
 import { PrismaService } from 'prisma/prisma.service';
 import { Prisma } from 'src/generated/prisma/client';
 import { AddressesService } from 'src/addresses/addresses.service';
@@ -8,6 +11,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
   UnprocessableEntityException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { BikesService } from 'src/bikes/bikes.service';
 import { UsersService } from 'src/users/users.service';
@@ -15,7 +19,7 @@ import { UsersService } from 'src/users/users.service';
 describe('InterventionsService', () => {
   let service: InterventionsService;
   let prisma: {
-    intervention: { findMany: jest.Mock; create: jest.Mock };
+    intervention: { findMany: jest.Mock; create: jest.Mock; count: jest.Mock };
     job: { findUnique: jest.Mock };
   };
   let addressesService: { findActive: jest.Mock };
@@ -24,7 +28,11 @@ describe('InterventionsService', () => {
 
   beforeEach(async () => {
     prisma = {
-      intervention: { findMany: jest.fn(), create: jest.fn() },
+      intervention: {
+        findMany: jest.fn(),
+        create: jest.fn(),
+        count: jest.fn(),
+      },
       job: { findUnique: jest.fn() },
     };
     addressesService = { findActive: jest.fn() };
@@ -117,6 +125,7 @@ describe('InterventionsService', () => {
         id: 10,
         status: 'pending',
       });
+      prisma.intervention.count.mockResolvedValue(0);
     });
 
     it('refuse hors grille sans interroger la db', async () => {
@@ -204,6 +213,38 @@ describe('InterventionsService', () => {
         'mechanic',
       );
       expect(prisma.intervention.create).not.toHaveBeenCalled();
+    });
+
+    it("compte les interventions à venir non annulées et non supprimées de l'user", async () => {
+      await service.create(USER_ID, dto);
+
+      expect(prisma.intervention.count).toHaveBeenCalledWith({
+        where: {
+          bike: { userId: USER_ID },
+          cancelledOn: null,
+          deletedOn: null,
+          endsAt: { gt: new Date('2027-03-22T07:00:00Z') },
+        },
+      });
+    });
+
+    it('limite atteinte -> 403 sans rien créer', async () => {
+      prisma.intervention.count.mockResolvedValue(MAX_UPCOMING_INTERVENTIONS);
+
+      await expect(service.create(USER_ID, dto)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(prisma.intervention.create).not.toHaveBeenCalled();
+    });
+
+    it('juste sous la limite -> crée', async () => {
+      prisma.intervention.count.mockResolvedValue(
+        MAX_UPCOMING_INTERVENTIONS - 1,
+      );
+
+      await service.create(USER_ID, dto);
+
+      expect(prisma.intervention.create).toHaveBeenCalled();
     });
   });
 });
