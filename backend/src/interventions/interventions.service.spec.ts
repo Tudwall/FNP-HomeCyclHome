@@ -88,6 +88,21 @@ describe('InterventionsService', () => {
     });
   });
 
+  describe('findAll', () => {
+    it('filtre sur le propriétaire du vélo et exclut les interventions supprimées', async () => {
+      prisma.intervention.findMany.mockResolvedValue([]);
+
+      await service.findAll(1);
+
+      expect(prisma.intervention.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { deletedOn: null, bike: { userId: 1 } },
+          orderBy: { startsAt: 'desc' },
+        }),
+      );
+    });
+  });
+
   describe('create', () => {
     const USER_ID = 1;
     const dto = { bikeId: 3, jobId: 4, startsAt: '2027-03-22T08:00:00Z' };

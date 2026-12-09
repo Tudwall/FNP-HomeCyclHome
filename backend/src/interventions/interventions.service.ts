@@ -11,8 +11,26 @@ import { AddressesService } from 'src/addresses/addresses.service';
 import { CreateInterventionDto } from './dto/create-intervention.dto';
 import { BikesService } from 'src/bikes/bikes.service';
 import { UsersService } from 'src/users/users.service';
+import type { Prisma } from 'src/generated/prisma/client';
 
 const MECHANIC_ROLE = 'mechanic';
+
+const INTERVENTION_SUMMARY = {
+  id: true,
+  status: true,
+  startsAt: true,
+  endsAt: true,
+  job: { select: { name: true } },
+  bike: {
+    select: {
+      id: true,
+      bikeModel: {
+        select: { name: true, bikeBrand: { select: { name: true } } },
+      },
+    },
+  },
+  payment: { select: { amount: true, status: true } },
+} as const satisfies Prisma.interventionSelect;
 
 @Injectable()
 export class InterventionsService {
@@ -71,6 +89,14 @@ export class InterventionsService {
       startsAt: slot.startsAt.toString(),
       endsAt: slot.endsAt.toString(),
     };
+  }
+
+  findAll(userId: number) {
+    return this.prisma.intervention.findMany({
+      where: { deletedOn: null, bike: { userId } },
+      select: INTERVENTION_SUMMARY,
+      orderBy: { startsAt: 'desc' },
+    });
   }
 
   async findAvailableSlots() {

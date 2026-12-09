@@ -15,6 +15,11 @@ export class InterventionsController {
     return this.interventionsService.findAvailableSlots();
   }
 
+  @Get()
+  findAll(@CurrentUser() user: AuthUser) {
+    return this.interventionsService.findAll(user.userId);
+  }
+
   @Post()
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateInterventionDto) {
     return this.interventionsService.create(user.userId, dto);
