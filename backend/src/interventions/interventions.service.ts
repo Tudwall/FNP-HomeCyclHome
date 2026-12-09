@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
@@ -11,8 +12,28 @@ import { AddressesService } from 'src/addresses/addresses.service';
 import { CreateInterventionDto } from './dto/create-intervention.dto';
 import { BikesService } from 'src/bikes/bikes.service';
 import { UsersService } from 'src/users/users.service';
+import type { Prisma } from 'src/generated/prisma/client';
 
 const MECHANIC_ROLE = 'mechanic';
+
+export const MAX_UPCOMING_INTERVENTIONS = 3;
+
+const INTERVENTION_SUMMARY = {
+  id: true,
+  status: true,
+  startsAt: true,
+  endsAt: true,
+  job: { select: { name: true } },
+  bike: {
+    select: {
+      id: true,
+      bikeModel: {
+        select: { name: true, bikeBrand: { select: { name: true } } },
+      },
+    },
+  },
+  payment: { select: { amount: true, status: true } },
+} as const satisfies Prisma.interventionSelect;
 
 @Injectable()
 export class InterventionsService {
@@ -33,23 +54,36 @@ export class InterventionsService {
   }
 
   async create(userId: number, dto: CreateInterventionDto) {
-    const slot = buildSlots(Temporal.Now.instant()).find(
+    const now = Temporal.Now.instant();
+    const slot = buildSlots(now).find(
       (s) => s.startsAt.toString() === dto.startsAt,
     );
     if (!slot) throw new BadRequestException('Créneau invalide');
 
-    const [bike, job, address] = await Promise.all([
+    const [bike, job, address, upcoming] = await Promise.all([
       this.bikesService.findOne(userId, dto.bikeId),
       this.prisma.job.findUnique({
         where: { id: dto.jobId },
         select: { id: true, price: true },
       }),
       this.addressesService.findActive(userId),
+      this.prisma.intervention.count({
+        where: {
+          bike: { userId },
+          cancelledOn: null,
+          deletedOn: null,
+          endsAt: { gt: new Date(now.epochMilliseconds) },
+        },
+      }),
     ]);
 
     if (!job) throw new NotFoundException('Prestation introuvable');
     if (!address)
       throw new UnprocessableEntityException('Adresse requise pour réserver');
+    if (upcoming >= MAX_UPCOMING_INTERVENTIONS)
+      throw new ForbiddenException(
+        'Nombre maximum de réservations à venir atteint',
+      );
 
     const mechanicId = await this.findMechanicId();
 
@@ -71,6 +105,14 @@ export class InterventionsService {
       startsAt: slot.startsAt.toString(),
       endsAt: slot.endsAt.toString(),
     };
+  }
+
+  findAll(userId: number) {
+    return this.prisma.intervention.findMany({
+      where: { deletedOn: null, bike: { userId } },
+      select: INTERVENTION_SUMMARY,
+      orderBy: { startsAt: 'desc' },
+    });
   }
 
   async findAvailableSlots() {
