@@ -103,6 +103,25 @@ describe('UsersService', () => {
     });
   });
 
+  describe('findSessionUser', () => {
+    it('cherche par id en excluant les supprimés, avec les libellés de rôles', async () => {
+      const user = { id: 1, email: 'a@test.com', userRole: [] };
+      prisma.appUser.findUnique.mockResolvedValue(user);
+
+      const result = await service.findSessionUser(1);
+
+      expect(prisma.appUser.findUnique).toHaveBeenCalledWith({
+        where: { id: 1, deletedOn: null },
+        select: {
+          id: true,
+          email: true,
+          userRole: { select: { role: { select: { label: true } } } },
+        },
+      });
+      expect(result).toBe(user);
+    });
+  });
+
   describe('findByEmail', () => {
     it('cherche par email', async () => {
       const user = { id: 1, email: 'test@test.com' };
