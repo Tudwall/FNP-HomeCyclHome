@@ -9,6 +9,7 @@ describe('InterventionsController', () => {
     findAvailableSlots: jest.Mock;
     findAll: jest.Mock;
     create: jest.Mock;
+    cancel: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -16,6 +17,7 @@ describe('InterventionsController', () => {
       findAvailableSlots: jest.fn(),
       findAll: jest.fn(),
       create: jest.fn(),
+      cancel: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -60,5 +62,14 @@ describe('InterventionsController', () => {
       controller.create({ userId: 1, email: 'a@test.com' }, dto),
     ).resolves.toBe(created);
     expect(service.create).toHaveBeenCalledWith(1, dto);
+  });
+
+  it("cancel délègue au service avec l'id de l'user et de l'intervention", async () => {
+    service.cancel.mockResolvedValue(undefined);
+
+    await expect(
+      controller.cancel({ userId: 1, email: 'a@test.com' }, 10),
+    ).resolves.toBeUndefined();
+    expect(service.cancel).toHaveBeenCalledWith(1, 10);
   });
 });

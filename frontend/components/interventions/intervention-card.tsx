@@ -1,5 +1,11 @@
-import { formatSlot, type Intervention } from "@/lib/interventions";
+import {
+	formatSlot,
+	isCancellable,
+	type Intervention,
+} from "@/lib/interventions";
 import { priceFormat } from "@/lib/format";
+import { CancelInterventionForm } from "./cancel-intervention-form";
+import { cancelInterventionAction } from "@/app/actions/interventions";
 
 const STATUS = {
 	pending: { label: "Confirmée", className: "bg-brand-soft text-brand" },
@@ -40,6 +46,11 @@ export function InterventionCard({
 					<p className="mt-2 font-semibold text-navy">
 						{priceFormat.format(Number(amount))}
 					</p>
+				)}
+				{isCancellable(intervention) && (
+					<CancelInterventionForm
+						action={cancelInterventionAction.bind(null, intervention.id)}
+					/>
 				)}
 			</div>
 		</article>
