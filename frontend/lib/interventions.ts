@@ -90,3 +90,12 @@ export function formatSlot(startsAt: string) {
 	const date = new Date(startsAt);
 	return `${dayFormat.format(date)} à ${timeFormat.format(date)}`;
 }
+
+const CANCEL_LEAD_MS = 60 * 60 * 1000;
+
+export function isCancellable(intervention: Intervention, now = Date.now()) {
+	return (
+		intervention.status === "pending" &&
+		Date.parse(intervention.startsAt) >= now + CANCEL_LEAD_MS
+	);
+}

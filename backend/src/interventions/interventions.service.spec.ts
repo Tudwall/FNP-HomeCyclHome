@@ -12,6 +12,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
   ForbiddenException,
+  ConflictException,
 } from '@nestjs/common';
 import { BikesService } from 'src/bikes/bikes.service';
 import { UsersService } from 'src/users/users.service';
@@ -19,7 +20,13 @@ import { UsersService } from 'src/users/users.service';
 describe('InterventionsService', () => {
   let service: InterventionsService;
   let prisma: {
-    intervention: { findMany: jest.Mock; create: jest.Mock; count: jest.Mock };
+    intervention: {
+      findMany: jest.Mock;
+      create: jest.Mock;
+      count: jest.Mock;
+      updateMany: jest.Mock;
+      findFirst: jest.Mock;
+    };
     job: { findUnique: jest.Mock };
   };
   let addressesService: { findActive: jest.Mock };
@@ -32,6 +39,8 @@ describe('InterventionsService', () => {
         findMany: jest.fn(),
         create: jest.fn(),
         count: jest.fn(),
+        updateMany: jest.fn(),
+        findFirst: jest.fn(),
       },
       job: { findUnique: jest.fn() },
     };
@@ -245,6 +254,49 @@ describe('InterventionsService', () => {
       await service.create(USER_ID, dto);
 
       expect(prisma.intervention.create).toHaveBeenCalled();
+    });
+  });
+
+  describe('cancel', () => {
+    const USER_ID = 1;
+
+    it('annule en une requête conditionnelle: propriétaire, en attente, au moins 60 minutes avant', async () => {
+      prisma.intervention.updateMany.mockResolvedValue({ count: 1 });
+
+      await expect(service.cancel(USER_ID, 10)).resolves.toBeUndefined();
+
+      expect(prisma.intervention.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 10,
+          bike: { userId: USER_ID },
+          deletedOn: null,
+          status: 'pending',
+          startsAt: { gte: new Date('2027-03-22T08:00:00Z') },
+        },
+        data: {
+          status: 'cancelled',
+          cancelledOn: new Date('2027-03-22T07:00:00Z'),
+        },
+      });
+      expect(prisma.intervention.findFirst).not.toHaveBeenCalled();
+    });
+
+    it("intervention inexistante ou d'un autre user -> 404", async () => {
+      prisma.intervention.updateMany.mockResolvedValue({ count: 0 });
+      prisma.intervention.findFirst.mockResolvedValue(null);
+
+      await expect(service.cancel(USER_ID, 10)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('intervention existante mais non annulable -> 409', async () => {
+      prisma.intervention.updateMany.mockResolvedValue({ count: 0 });
+      prisma.intervention.findFirst.mockResolvedValue({ id: 10 });
+
+      await expect(service.cancel(USER_ID, 10)).rejects.toThrow(
+        ConflictException,
+      );
     });
   });
 });

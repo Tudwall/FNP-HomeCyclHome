@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseIntPipe,
+} from '@nestjs/common';
 import { InterventionsService } from './interventions.service';
 import {
   type AuthUser,
@@ -23,5 +32,11 @@ export class InterventionsController {
   @Post()
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateInterventionDto) {
     return this.interventionsService.create(user.userId, dto);
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  cancel(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.interventionsService.cancel(user.userId, id);
   }
 }

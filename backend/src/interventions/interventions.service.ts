@@ -5,9 +5,10 @@ import {
   InternalServerErrorException,
   NotFoundException,
   UnprocessableEntityException,
+  ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from 'prisma/prisma.service';
-import { buildSlots } from './slots';
+import { buildSlots, MIN_LEAD_MINUTES } from './slots';
 import { AddressesService } from 'src/addresses/addresses.service';
 import { CreateInterventionDto } from './dto/create-intervention.dto';
 import { BikesService } from 'src/bikes/bikes.service';
@@ -113,6 +114,33 @@ export class InterventionsService {
       select: INTERVENTION_SUMMARY,
       orderBy: { startsAt: 'desc' },
     });
+  }
+
+  async cancel(userId: number, id: number): Promise<void> {
+    const now = Temporal.Now.instant();
+    const deadline = now.add({ minutes: MIN_LEAD_MINUTES });
+
+    const { count } = await this.prisma.intervention.updateMany({
+      where: {
+        id,
+        bike: { userId },
+        deletedOn: null,
+        status: 'pending',
+        startsAt: { gte: new Date(deadline.epochMilliseconds) },
+      },
+      data: {
+        status: 'cancelled',
+        cancelledOn: new Date(now.epochMilliseconds),
+      },
+    });
+    if (count > 0) return;
+
+    const intervention = await this.prisma.intervention.findFirst({
+      where: { id, bike: { userId }, deletedOn: null },
+      select: { id: true },
+    });
+    if (!intervention) throw new NotFoundException('Intervention introuvable');
+    throw new ConflictException('Cette intervention ne peut plus être annulée');
   }
 
   async findAvailableSlots() {

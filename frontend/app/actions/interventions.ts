@@ -52,3 +52,31 @@ export async function createInterventionAction(
 		success: `Réservation confirmée pour le ${formatSlot(booking.startsAt)}`,
 	};
 }
+
+const CANCEL_ERRORS: Record<number, string> = {
+	404: "Cette intervention est introuvable.",
+	409: "Cette intervention ne peut plus être annulée (moins d'une heure avant le début).",
+};
+
+export async function cancelInterventionAction(
+	id: number,
+	_prev: FormState,
+): Promise<FormState> {
+	try {
+		await apiFetch(`/interventions/${id}/cancel`, { method: "POST" });
+	} catch (error) {
+		if (error instanceof ApiError) {
+			if (error.status === 401) redirect("/connexion");
+			revalidatePath("/mon-compte/interventions");
+			return {
+				message:
+					CANCEL_ERRORS[error.status] ??
+					"Impossible d'annuler pour le moment. Réessayez.",
+			};
+		}
+		throw error;
+	}
+	revalidatePath("/mon-compte/interventions");
+	revalidatePath("/reserver");
+	return {};
+}
