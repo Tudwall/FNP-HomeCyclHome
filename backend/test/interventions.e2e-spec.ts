@@ -101,6 +101,7 @@ describe('Interventions (e2e)', () => {
         mechanicId,
         bikeId: bike,
         addressId,
+        status: cancelledOn ? 'cancelled' : 'pending',
       },
     });
   }
@@ -414,6 +415,70 @@ describe('Interventions (e2e)', () => {
         Date.parse(target.startsAt),
       );
       expect(Date.parse(intervention.endsAt)).toBe(Date.parse(target.endsAt));
+    });
+  });
+
+  describe('POST /interventions/:id/cancel', () => {
+    it('sans cookie -> 401', async () => {
+      await request(server).post('/interventions/1/cancel').expect(401);
+    });
+
+    it('204 -> annulée, le créneau redevient disponible', async () => {
+      const target = (await fetchSlots())[10];
+      const intervention = await book(target);
+      const agent = await loggedAgent();
+
+      await agent.post(`/interventions/${intervention.id}/cancel`).expect(204);
+
+      const cancelled = await prisma.intervention.findUniqueOrThrow({
+        where: { id: intervention.id },
+      });
+      expect(cancelled.status).toBe('cancelled');
+      expect(cancelled.cancelledOn).not.toBeNull();
+      expect(await fetchSlots()).toContainEqual(target);
+    });
+
+    it('déjà annulée -> 409', async () => {
+      const target = (await fetchSlots())[10];
+      const intervention = await book(target, { cancelledOn: new Date() });
+      const agent = await loggedAgent();
+
+      await agent.post(`/interventions/${intervention.id}/cancel`).expect(409);
+    });
+
+    it('moins de 60 minutes avant le début -> 409', async () => {
+      const startsAt = new Date(Date.now() + 30 * 60 * 1000);
+      const intervention = await book({
+        startsAt: startsAt.toISOString(),
+        endsAt: new Date(startsAt.getTime() + HOUR_MS).toISOString(),
+      });
+      const agent = await loggedAgent();
+
+      await agent.post(`/interventions/${intervention.id}/cancel`).expect(409);
+    });
+
+    it("intervention d'un autre user -> 404 et pas annulée", async () => {
+      const target = (await fetchSlots())[10];
+      const intervention = await book(target, { bike: otherBikeId });
+      const agent = await loggedAgent();
+
+      await agent.post(`/interventions/${intervention.id}/cancel`).expect(404);
+      const untouched = await prisma.intervention.findUniqueOrThrow({
+        where: { id: intervention.id },
+      });
+      expect(untouched.status).toBe('pending');
+    });
+
+    it('intervention inexistante -> 404', async () => {
+      const agent = await loggedAgent();
+
+      await agent.post(`/interventions/${UNKNOWN_ID}/cancel`).expect(404);
+    });
+
+    it('id non numérique -> 400', async () => {
+      const agent = await loggedAgent();
+
+      await agent.post('/interventions/abc/cancel').expect(400);
     });
   });
 });
