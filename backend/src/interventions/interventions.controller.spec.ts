@@ -2,6 +2,9 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { InterventionsController } from './interventions.controller';
 import { InterventionsService } from './interventions.service';
 import { CreateInterventionDto } from './dto/create-intervention.dto';
+import type { AuthUser } from 'src/auth/decorators/current-user.decorator';
+
+const user: AuthUser = { userId: 1, email: 'alice@test.com', roles: [] };
 
 describe('InterventionsController', () => {
   let controller: InterventionsController;
@@ -43,9 +46,7 @@ describe('InterventionsController', () => {
     const interventions = [];
     service.findAll.mockResolvedValue(interventions);
 
-    await expect(
-      controller.findAll({ userId: 1, email: 'a@test.com' }),
-    ).resolves.toBe(interventions);
+    await expect(controller.findAll(user)).resolves.toBe(interventions);
     expect(service.findAll).toHaveBeenCalledWith(1);
   });
 
@@ -58,18 +59,14 @@ describe('InterventionsController', () => {
     const created = { id: 10 };
     service.create.mockResolvedValue(created);
 
-    await expect(
-      controller.create({ userId: 1, email: 'a@test.com' }, dto),
-    ).resolves.toBe(created);
+    await expect(controller.create(user, dto)).resolves.toBe(created);
     expect(service.create).toHaveBeenCalledWith(1, dto);
   });
 
   it("cancel délègue au service avec l'id de l'user et de l'intervention", async () => {
     service.cancel.mockResolvedValue(undefined);
 
-    await expect(
-      controller.cancel({ userId: 1, email: 'a@test.com' }, 10),
-    ).resolves.toBeUndefined();
+    await expect(controller.cancel(user, 10)).resolves.toBeUndefined();
     expect(service.cancel).toHaveBeenCalledWith(1, 10);
   });
 });

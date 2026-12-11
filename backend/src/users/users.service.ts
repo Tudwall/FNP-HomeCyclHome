@@ -27,6 +27,17 @@ export class UsersService {
     });
   }
 
+  findSessionUser(id: number) {
+    return this.prisma.appUser.findUnique({
+      where: { id, deletedOn: null },
+      select: {
+        id: true,
+        email: true,
+        userRole: { select: { role: { select: { label: true } } } },
+      },
+    });
+  }
+
   findByEmail(email: string): Promise<AppUser | null> {
     return this.prisma.appUser.findUnique({
       where: { email, deletedOn: null },

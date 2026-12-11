@@ -23,27 +23,31 @@ describe('JwtStategy', () => {
 
   describe('validate', () => {
     let strategy: JwtStrategy;
-    let users: { findById: jest.Mock };
+    let users: { findSessionUser: jest.Mock };
 
     beforeEach(() => {
       const config = {
         getOrThrow: jest.fn().mockReturnValue('secret'),
       } as unknown as ConfigService;
-      users = { findById: jest.fn() };
+      users = { findSessionUser: jest.fn() };
       strategy = new JwtStrategy(config, users as unknown as UsersService);
     });
 
-    it('renvoie {userId,email} lus en bdd quand le user existe', async () => {
-      users.findById.mockResolvedValue({ id: 5, email: 'db@b.com' });
+    it('renvoie {userId,email, roles} lus en bdd quand le user existe', async () => {
+      users.findSessionUser.mockResolvedValue({
+        id: 5,
+        email: 'db@b.com',
+        userRole: [{ role: { label: 'admin' } }],
+      });
 
       await expect(
         strategy.validate({ sub: 5, email: 'token@b.com' }),
-      ).resolves.toEqual({ userId: 5, email: 'db@b.com' });
-      expect(users.findById).toHaveBeenCalledWith(5);
+      ).resolves.toEqual({ userId: 5, email: 'db@b.com', roles: ['admin'] });
+      expect(users.findSessionUser).toHaveBeenCalledWith(5);
     });
 
     it('rejette en 401 quand le user est supprimé ou inexistant', async () => {
-      users.findById.mockResolvedValue(null);
+      users.findSessionUser.mockResolvedValue(null);
 
       await expect(
         strategy.validate({ sub: 5, email: 'a@b.com' }),

@@ -4,7 +4,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AddressesService } from './addresses.service';
 import { NotFoundException } from '@nestjs/common';
 
-const user: AuthUser = { userId: 14, email: 'alice@test.com' };
+const user: AuthUser = { userId: 14, email: 'alice@test.com', roles: [] };
 
 describe('AddressesController', () => {
   let controller: AddressesController;

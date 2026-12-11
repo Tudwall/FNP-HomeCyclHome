@@ -14,8 +14,7 @@ import { CreateInterventionDto } from './dto/create-intervention.dto';
 import { BikesService } from 'src/bikes/bikes.service';
 import { UsersService } from 'src/users/users.service';
 import type { Prisma } from 'src/generated/prisma/client';
-
-const MECHANIC_ROLE = 'mechanic';
+import { Role } from 'src/auth/roles';
 
 export const MAX_UPCOMING_INTERVENTIONS = 3;
 
@@ -46,8 +45,9 @@ export class InterventionsService {
   ) {}
 
   private async findMechanicId() {
-    const mechanic =
-      await this.usersService.findFirstActiveByRole(MECHANIC_ROLE);
+    const mechanic = await this.usersService.findFirstActiveByRole(
+      Role.Mechanic,
+    );
     if (!mechanic) {
       throw new InternalServerErrorException('Aucun mécanicien configuré');
     }

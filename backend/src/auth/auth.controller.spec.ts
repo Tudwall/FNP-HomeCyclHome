@@ -8,7 +8,9 @@ import { CreateUserDto } from 'src/users/dto/create-user.dto';
 import type { Request, Response } from 'express';
 
 const reqAs = (userId: number) =>
-  ({ user: { userId, email: 'test@test.com' } }) as unknown as Request;
+  ({
+    user: { userId, email: 'test@test.com', roles: [] },
+  }) as unknown as Request;
 
 describe('AuthController', () => {
   let controller: AuthController;
@@ -38,7 +40,6 @@ describe('AuthController', () => {
         { provide: UsersService, useValue: usersService },
       ],
     })
-      // Le quota est un comportement d'infrastructure, testé ailleurs.
       .overrideGuard(ThrottlerGuard)
       .useValue({ canActivate: () => true })
       .compile();
@@ -146,7 +147,7 @@ describe('AuthController', () => {
       authService.changePassword.mockResolvedValue(undefined);
 
       await controller.changePassword(
-        { userId: 1, email: 'test@test.com' },
+        { userId: 1, email: 'test@test.com', roles: [] },
         dto,
       );
       expect(authService.changePassword).toHaveBeenCalledWith(1, dto);
@@ -159,7 +160,7 @@ describe('AuthController', () => {
       authService.deleteAccount.mockResolvedValue(undefined);
 
       await controller.deleteAccount(
-        { userId: 1, email: 'test@test.com' },
+        { userId: 1, email: 'test@test.com', roles: [] },
         dto,
       );
 
