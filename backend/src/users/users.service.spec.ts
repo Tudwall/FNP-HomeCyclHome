@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { UsersService } from './users.service';
 import { PrismaService } from 'prisma/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
+import { NotFoundException } from '@nestjs/common';
 
 describe('UsersService', () => {
   let service: UsersService;
@@ -12,6 +13,7 @@ describe('UsersService', () => {
       findUnique: jest.Mock;
       findFirst: jest.Mock;
       update: jest.Mock;
+      updateMany: jest.Mock;
     };
     bike: {
       updateMany: jest.Mock;
@@ -30,6 +32,7 @@ describe('UsersService', () => {
         findUnique: jest.fn(),
         findFirst: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn(),
       },
       bike: { updateMany: jest.fn() },
       address: { updateMany: jest.fn() },
@@ -246,6 +249,69 @@ describe('UsersService', () => {
         orderBy: { id: 'asc' },
       });
       expect(result).toBe(user);
+    });
+  });
+
+  describe('findActiveByRole', () => {
+    it('liste les users actifs ayant le rôle, avec leur modèle de planning', async () => {
+      const users = [{ id: 2 }];
+      prisma.appUser.findMany.mockResolvedValue(users);
+
+      const result = await service.findActiveByRole('mechanic');
+
+      expect(prisma.appUser.findMany).toHaveBeenCalledWith({
+        where: {
+          deletedOn: null,
+          isActive: true,
+          userRole: { some: { role: { label: 'mechanic' } } },
+        },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          email: true,
+          planningTemplate: { select: { id: true, label: true } },
+        },
+        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+      });
+      expect(result).toBe(users);
+    });
+  });
+
+  describe('assignPlanningTemplate', () => {
+    it('affecte le modèle au user non supprimé ayant le rôle', async () => {
+      prisma.appUser.updateMany.mockResolvedValue({ count: 1 });
+
+      await expect(
+        service.assignPlanningTemplate(5, 'mechanic', 3),
+      ).resolves.toBeUndefined();
+
+      expect(prisma.appUser.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 5,
+          deletedOn: null,
+          userRole: { some: { role: { label: 'mechanic' } } },
+        },
+        data: { planningTemplateId: 3 },
+      });
+    });
+
+    it('accepte null pour retirer le modèle', async () => {
+      prisma.appUser.updateMany.mockResolvedValue({ count: 1 });
+
+      await service.assignPlanningTemplate(5, 'mechanic', null);
+
+      expect(prisma.appUser.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { planningTemplateId: null } }),
+      );
+    });
+
+    it('lève NotFoundException si aucun user ne correspond', async () => {
+      prisma.appUser.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        service.assignPlanningTemplate(5, 'mechanic', 3),
+      ).rejects.toThrow(NotFoundException);
     });
   });
 });

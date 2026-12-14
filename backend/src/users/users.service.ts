@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { PrismaService } from 'prisma/prisma.service';
@@ -54,6 +54,40 @@ export class UsersService {
       select: { id: true },
       orderBy: { id: 'asc' },
     });
+  }
+
+  findActiveByRole(label: string) {
+    return this.prisma.appUser.findMany({
+      where: {
+        deletedOn: null,
+        isActive: true,
+        userRole: { some: { role: { label } } },
+      },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        planningTemplate: { select: { id: true, label: true } },
+      },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+    });
+  }
+
+  async assignPlanningTemplate(
+    userId: number,
+    role: string,
+    templateId: number | null,
+  ): Promise<void> {
+    const { count } = await this.prisma.appUser.updateMany({
+      where: {
+        id: userId,
+        deletedOn: null,
+        userRole: { some: { role: { label: role } } },
+      },
+      data: { planningTemplateId: templateId },
+    });
+    if (count === 0) throw new NotFoundException('Mécanicien introuvable');
   }
 
   update(id: number, updateUserDto: UpdateUserDto) {

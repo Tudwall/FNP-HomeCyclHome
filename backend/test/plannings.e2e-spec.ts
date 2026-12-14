@@ -10,6 +10,7 @@ import { Role } from 'src/auth/roles';
 const DOMAIN = '@plannings-e2e.test';
 const REF = 'E2E plannings';
 const ADMIN_ROLE_ID = 1;
+const MECHANIC_ROLE_ID = 2;
 const UNKNOWN_ID = 2147483647;
 const MORNING = { dayOfWeek: 1, startMinute: 540, endMinute: 720 };
 const AFTERNOON = { dayOfWeek: 1, startMinute: 840, endMinute: 1080 };
@@ -18,6 +19,8 @@ describe('Plannings (e2e)', () => {
   let app: INestApplication;
   let server: App;
   let prisma: PrismaService;
+  let clientId: number;
+  let mechanicId: number;
 
   const clientEmail = `client${DOMAIN}`;
   const adminEmail = `admin${DOMAIN}`;
@@ -63,7 +66,7 @@ describe('Plannings (e2e)', () => {
     prisma = app.get(PrismaService);
     await cleanUp();
 
-    await signup(clientEmail);
+    clientId = await signup(clientEmail);
     const adminId = await signup(adminEmail);
     await prisma.role.upsert({
       where: { id: ADMIN_ROLE_ID },
@@ -72,6 +75,16 @@ describe('Plannings (e2e)', () => {
     });
     await prisma.user_role.create({
       data: { userId: adminId, roleId: ADMIN_ROLE_ID },
+    });
+
+    mechanicId = await signup(`mechanic${DOMAIN}`);
+    await prisma.role.upsert({
+      where: { id: MECHANIC_ROLE_ID },
+      update: {},
+      create: { id: MECHANIC_ROLE_ID, label: Role.Mechanic },
+    });
+    await prisma.user_role.create({
+      data: { userId: mechanicId, roleId: MECHANIC_ROLE_ID },
     });
   });
 
@@ -199,6 +212,76 @@ describe('Plannings (e2e)', () => {
       await agent
         .put('/planning-templates/abc')
         .send({ label: `${REF} abc`, periods: [MORNING] })
+        .expect(400);
+    });
+  });
+
+  describe('mécaniciens', () => {
+    it('client -> 403 sur la liste', async () => {
+      const agent = await loggedAgent(clientEmail);
+
+      await agent.get('/mechanics').expect(403);
+    });
+
+    it('affecte puis retire un modèle, visible dans la liste', async () => {
+      const agent = await loggedAgent(adminEmail);
+      const created = await agent
+        .post('/planning-templates')
+        .send({ label: `${REF} méca`, periods: [MORNING] })
+        .expect(201);
+      const { id: templateId } = created.body as { id: number };
+
+      await agent
+        .put(`/mechanics/${mechanicId}/planning-template`)
+        .send({ templateId })
+        .expect(204);
+
+      const list = await agent.get('/mechanics').expect(200);
+      expect(list.body).toContainEqual(
+        expect.objectContaining({
+          id: mechanicId,
+          planningTemplate: { id: templateId, label: `${REF} méca` },
+        }),
+      );
+
+      await agent
+        .put(`/mechanics/${mechanicId}/planning-template`)
+        .send({ templateId: null })
+        .expect(204);
+      const mechanic = await prisma.appUser.findUniqueOrThrow({
+        where: { id: mechanicId },
+      });
+      expect(mechanic.planningTemplateId).toBeNull();
+    });
+
+    it("un client n'est pas un mécanicien -> 404", async () => {
+      const agent = await loggedAgent(adminEmail);
+      const created = await agent
+        .post('/planning-templates')
+        .send({ label: `${REF} client`, periods: [MORNING] })
+        .expect(201);
+
+      await agent
+        .put(`/mechanics/${clientId}/planning-template`)
+        .send({ templateId: (created.body as { id: number }).id })
+        .expect(404);
+    });
+
+    it('modèle inexistant -> 400', async () => {
+      const agent = await loggedAgent(adminEmail);
+
+      await agent
+        .put(`/mechanics/${mechanicId}/planning-template`)
+        .send({ templateId: UNKNOWN_ID })
+        .expect(400);
+    });
+
+    it('corps sans templateId -> 400', async () => {
+      const agent = await loggedAgent(adminEmail);
+
+      await agent
+        .put(`/mechanics/${mechanicId}/planning-template`)
+        .send({})
         .expect(400);
     });
   });
