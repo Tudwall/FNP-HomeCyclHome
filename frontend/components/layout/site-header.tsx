@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { UserRound } from "lucide-react";
-import { getOptionalUser } from "@/lib/session";
+import { UserRound, ShieldCheck } from "lucide-react";
+import { getOptionalUser, isAdmin } from "@/lib/session";
 import { NavLink } from "./nav-link";
 import { MobileNav } from "./mobile-nav";
 import { Logo } from "./logo";
@@ -13,6 +13,7 @@ const NAV_ITEMS = [
 
 export async function SiteHeader() {
 	const user = await getOptionalUser();
+	const admin = isAdmin(user);
 
 	return (
 		<header className="sticky top-0 z-50 border-b border-zinc-200/80 bg-white/95 backdrop-blur">
@@ -41,6 +42,15 @@ export async function SiteHeader() {
 				<div className="flex items-center gap-2">
 					{user ? (
 						<div className="hidden items-center gap-4 md:flex">
+							{admin && (
+								<Link
+									href="/admin/mecaniciens"
+									className="flex items-center gap-2 text-sm font-medium text-navy transition-colors hover:text-brand"
+								>
+									<ShieldCheck size={20} aria-hidden="true" />
+									Administration
+								</Link>
+							)}
 							<Link
 								href="/mon-compte"
 								className="flex items-center gap-2 text-sm font-medium text-navy transition-colors hover:text-brand"
@@ -66,7 +76,11 @@ export async function SiteHeader() {
 							</Link>
 						</div>
 					)}
-					<MobileNav items={NAV_ITEMS} isAuthenticated={Boolean(user)} />
+					<MobileNav
+						items={NAV_ITEMS}
+						isAuthenticated={Boolean(user)}
+						isAdmin={admin}
+					/>
 				</div>
 			</div>
 		</header>
