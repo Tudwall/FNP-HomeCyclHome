@@ -2,13 +2,17 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
-  InternalServerErrorException,
   NotFoundException,
   UnprocessableEntityException,
   ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from 'prisma/prisma.service';
-import { buildSlots, MIN_LEAD_MINUTES } from './slots';
+import {
+  buildFreeSlots,
+  buildSlots,
+  MIN_LEAD_MINUTES,
+  type Slot,
+} from './slots';
 import { AddressesService } from 'src/addresses/addresses.service';
 import { CreateInterventionDto } from './dto/create-intervention.dto';
 import { BikesService } from 'src/bikes/bikes.service';
@@ -35,6 +39,9 @@ const INTERVENTION_SUMMARY = {
   payment: { select: { amount: true, status: true } },
 } as const satisfies Prisma.interventionSelect;
 
+const toInstant = (date: Date) =>
+  Temporal.Instant.fromEpochMilliseconds(date.getTime());
+
 @Injectable()
 export class InterventionsService {
   constructor(
@@ -44,22 +51,45 @@ export class InterventionsService {
     private readonly usersService: UsersService,
   ) {}
 
-  private async findMechanicId() {
-    const mechanic = await this.usersService.findFirstActiveByRole(
-      Role.Mechanic,
-    );
-    if (!mechanic) {
-      throw new InternalServerErrorException('Aucun mécanicien configuré');
-    }
-    return mechanic.id;
+  private async loadAvailability(now: Temporal.Instant) {
+    const [mechanics, bookings] = await Promise.all([
+      this.usersService.findSchedulesByRole(Role.Mechanic),
+      this.prisma.intervention.findMany({
+        where: {
+          cancelledOn: null,
+          endsAt: { gt: new Date(now.epochMilliseconds) },
+        },
+        select: { mechanicId: true, startsAt: true, endsAt: true },
+      }),
+    ]);
+
+    return {
+      schedules: mechanics.map((mechanic) => ({
+        mechanicId: mechanic.id,
+        periods: mechanic.planningTemplate?.periods ?? [],
+      })),
+      bookings: bookings.map((booking) => ({
+        mechanicId: booking.mechanicId,
+        startsAt: toInstant(booking.startsAt),
+        endsAt: toInstant(booking.endsAt),
+      })),
+    };
   }
 
   async create(userId: number, dto: CreateInterventionDto) {
     const now = Temporal.Now.instant();
-    const slot = buildSlots(now).find(
-      (s) => s.startsAt.toString() === dto.startsAt,
-    );
+    const { schedules, bookings } = await this.loadAvailability(now);
+    const matches = (slot: Slot) => slot.startsAt.toString() === dto.startsAt;
+
+    const slot = schedules
+      .flatMap((schedule) => buildSlots(now, schedule.periods))
+      .find(matches);
     if (!slot) throw new BadRequestException('Créneau invalide');
+
+    const mechanic = schedules.find((schedule) =>
+      buildFreeSlots(now, schedule, bookings).some(matches),
+    );
+    if (!mechanic) throw new ConflictException('Créneau déjà réservé');
 
     const [bike, job, address, upcoming] = await Promise.all([
       this.bikesService.findOne(userId, dto.bikeId),
@@ -86,8 +116,6 @@ export class InterventionsService {
         'Nombre maximum de réservations à venir atteint',
       );
 
-    const mechanicId = await this.findMechanicId();
-
     const intervention = await this.prisma.intervention.create({
       data: {
         startsAt: new Date(slot.startsAt.epochMilliseconds),
@@ -95,7 +123,7 @@ export class InterventionsService {
         bikeId: bike.id,
         jobId: job.id,
         addressId: address.id,
-        mechanicId,
+        mechanicId: mechanic.mechanicId,
         payment: { create: { amount: job.price } },
       },
       select: { id: true, status: true },
@@ -144,21 +172,16 @@ export class InterventionsService {
   }
 
   async findAvailableSlots() {
-    const slots = buildSlots(Temporal.Now.instant());
-    const taken = await this.prisma.intervention.findMany({
-      where: {
-        cancelledOn: null,
-        startsAt: {
-          gte: new Date(slots[0].startsAt.epochMilliseconds),
-          lte: new Date(slots[slots.length - 1].startsAt.epochMilliseconds),
-        },
-      },
-      select: { startsAt: true },
-    });
-    const takenStarts = new Set(taken.map((i) => i.startsAt.getTime()));
+    const now = Temporal.Now.instant();
+    const { schedules, bookings } = await this.loadAvailability(now);
+    const free = new Map(
+      schedules
+        .flatMap((schedule) => buildFreeSlots(now, schedule, bookings))
+        .map((slot) => [slot.startsAt.toString(), slot]),
+    );
 
-    return slots
-      .filter((slot) => !takenStarts.has(slot.startsAt.epochMilliseconds))
+    return [...free.values()]
+      .toSorted((a, b) => Temporal.Instant.compare(a.startsAt, b.startsAt))
       .map((slot) => ({
         startsAt: slot.startsAt.toString(),
         endsAt: slot.endsAt.toString(),

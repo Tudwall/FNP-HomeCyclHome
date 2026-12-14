@@ -11,7 +11,6 @@ describe('UsersService', () => {
       create: jest.Mock;
       findMany: jest.Mock;
       findUnique: jest.Mock;
-      findFirst: jest.Mock;
       update: jest.Mock;
       updateMany: jest.Mock;
     };
@@ -30,7 +29,6 @@ describe('UsersService', () => {
         create: jest.fn(),
         findMany: jest.fn(),
         findUnique: jest.fn(),
-        findFirst: jest.fn(),
         update: jest.fn(),
         updateMany: jest.fn(),
       },
@@ -232,23 +230,32 @@ describe('UsersService', () => {
     });
   });
 
-  describe('findFirstActiveByRole', () => {
-    it('cherche le premier user actif ayant le rôle', async () => {
-      const user = { id: 2 };
-      prisma.appUser.findFirst.mockResolvedValue(user);
+  describe('findSchedulesByRole', () => {
+    it('liste les users actifs ayant le rôle avec les plages de leur modèle', async () => {
+      const users = [{ id: 2, planningTemplate: null }];
+      prisma.appUser.findMany.mockResolvedValue(users);
 
-      const result = await service.findFirstActiveByRole('mechanic');
+      const result = await service.findSchedulesByRole('mechanic');
 
-      expect(prisma.appUser.findFirst).toHaveBeenCalledWith({
+      expect(prisma.appUser.findMany).toHaveBeenCalledWith({
         where: {
           deletedOn: null,
           isActive: true,
           userRole: { some: { role: { label: 'mechanic' } } },
         },
-        select: { id: true },
+        select: {
+          id: true,
+          planningTemplate: {
+            select: {
+              periods: {
+                select: { dayOfWeek: true, startMinute: true, endMinute: true },
+              },
+            },
+          },
+        },
         orderBy: { id: 'asc' },
       });
-      expect(result).toBe(user);
+      expect(result).toBe(users);
     });
   });
 

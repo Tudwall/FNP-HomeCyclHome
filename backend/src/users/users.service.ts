@@ -3,7 +3,7 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { PrismaService } from 'prisma/prisma.service';
 import { AppUser } from '../generated/prisma/client';
-import { randomBytes } from 'crypto';
+import { randomBytes } from 'node:crypto';
 
 @Injectable()
 export class UsersService {
@@ -44,14 +44,23 @@ export class UsersService {
     });
   }
 
-  findFirstActiveByRole(label: string) {
-    return this.prisma.appUser.findFirst({
+  findSchedulesByRole(label: string) {
+    return this.prisma.appUser.findMany({
       where: {
         deletedOn: null,
         isActive: true,
         userRole: { some: { role: { label } } },
       },
-      select: { id: true },
+      select: {
+        id: true,
+        planningTemplate: {
+          select: {
+            periods: {
+              select: { dayOfWeek: true, startMinute: true, endMinute: true },
+            },
+          },
+        },
+      },
       orderBy: { id: 'asc' },
     });
   }

@@ -8,7 +8,6 @@ import { Prisma } from 'src/generated/prisma/client';
 import { AddressesService } from 'src/addresses/addresses.service';
 import {
   BadRequestException,
-  InternalServerErrorException,
   NotFoundException,
   UnprocessableEntityException,
   ForbiddenException,
@@ -16,6 +15,17 @@ import {
 } from '@nestjs/common';
 import { BikesService } from 'src/bikes/bikes.service';
 import { UsersService } from 'src/users/users.service';
+
+const MONDAY_MORNING = [{ dayOfWeek: 1, startMinute: 540, endMinute: 720 }];
+const mechanic = (id: number, periods = MONDAY_MORNING) => ({
+  id,
+  planningTemplate: { periods },
+});
+const booking = (mechanicId: number, startsAt: string, endsAt: string) => ({
+  mechanicId,
+  startsAt: new Date(startsAt),
+  endsAt: new Date(endsAt),
+});
 
 describe('InterventionsService', () => {
   let service: InterventionsService;
@@ -31,7 +41,7 @@ describe('InterventionsService', () => {
   };
   let addressesService: { findActive: jest.Mock };
   let bikesService: { findOne: jest.Mock };
-  let usersService: { findFirstActiveByRole: jest.Mock };
+  let usersService: { findSchedulesByRole: jest.Mock };
 
   beforeEach(async () => {
     prisma = {
@@ -46,7 +56,7 @@ describe('InterventionsService', () => {
     };
     addressesService = { findActive: jest.fn() };
     bikesService = { findOne: jest.fn() };
-    usersService = { findFirstActiveByRole: jest.fn() };
+    usersService = { findSchedulesByRole: jest.fn() };
     jest
       .spyOn(Temporal.Now, 'instant')
       .mockReturnValue(Temporal.Instant.from('2027-03-22T07:00:00Z'));
@@ -73,34 +83,47 @@ describe('InterventionsService', () => {
   });
 
   describe('findAvailableSlots', () => {
-    it('cherche les interventions non annulées sur la fenêtre des créneaux', async () => {
+    it('charge les mécaniciens et les interventions non annulées à venir', async () => {
+      usersService.findSchedulesByRole.mockResolvedValue([]);
       prisma.intervention.findMany.mockResolvedValue([]);
 
-      await service.findAvailableSlots();
+      await expect(service.findAvailableSlots()).resolves.toEqual([]);
 
+      expect(usersService.findSchedulesByRole).toHaveBeenCalledWith('mechanic');
       expect(prisma.intervention.findMany).toHaveBeenCalledWith({
         where: {
           cancelledOn: null,
-          startsAt: {
-            gte: new Date('2027-03-22T08:00:00Z'),
-            lte: new Date('2027-04-20T15:00:00Z'),
-          },
+          endsAt: { gt: new Date('2027-03-22T07:00:00Z') },
         },
-        select: { startsAt: true },
+        select: { mechanicId: true, startsAt: true, endsAt: true },
       });
     });
 
-    it('retire les créneaux déjà pris et sérialise en ISO UTC', async () => {
+    it('un mécanicien sans modèle ne propose aucun créneau', async () => {
+      usersService.findSchedulesByRole.mockResolvedValue([
+        { id: 2, planningTemplate: null },
+      ]);
+      prisma.intervention.findMany.mockResolvedValue([]);
+
+      await expect(service.findAvailableSlots()).resolves.toEqual([]);
+    });
+
+    it('fusionne, dédoublonne et trie les créneaux libres de tous les mécaniciens', async () => {
+      usersService.findSchedulesByRole.mockResolvedValue([
+        mechanic(2),
+        mechanic(3, [{ dayOfWeek: 1, startMinute: 600, endMinute: 780 }]),
+      ]);
       prisma.intervention.findMany.mockResolvedValue([
-        { startsAt: new Date('2027-03-22T09:00:00Z') },
+        booking(2, '2027-03-22T08:00:00Z', '2027-03-22T09:00:00Z'),
       ]);
 
       const result = await service.findAvailableSlots();
 
-      expect(result).toHaveLength(181);
-      expect(result.slice(0, 2)).toEqual([
-        { startsAt: '2027-03-22T08:00:00Z', endsAt: '2027-03-22T09:00:00Z' },
+      expect(result).toHaveLength(19);
+      expect(result.slice(0, 3)).toEqual([
+        { startsAt: '2027-03-22T09:00:00Z', endsAt: '2027-03-22T10:00:00Z' },
         { startsAt: '2027-03-22T10:00:00Z', endsAt: '2027-03-22T11:00:00Z' },
+        { startsAt: '2027-03-22T11:00:00Z', endsAt: '2027-03-22T12:00:00Z' },
       ]);
     });
   });
@@ -129,7 +152,8 @@ describe('InterventionsService', () => {
       bikesService.findOne.mockResolvedValue({ id: 3 });
       prisma.job.findUnique.mockResolvedValue({ id: 4, price });
       addressesService.findActive.mockResolvedValue({ id: 5 });
-      usersService.findFirstActiveByRole.mockResolvedValue({ id: 2 });
+      usersService.findSchedulesByRole.mockResolvedValue([mechanic(2)]);
+      prisma.intervention.findMany.mockResolvedValue([]);
       prisma.intervention.create.mockResolvedValue({
         id: 10,
         status: 'pending',
@@ -212,16 +236,34 @@ describe('InterventionsService', () => {
       });
     });
 
-    it('aucun mécanicien actif -> 500', async () => {
-      usersService.findFirstActiveByRole.mockResolvedValue(null);
+    it('créneau pris chez tous les mécaniciens -> 409 sans rien créer', async () => {
+      prisma.intervention.findMany.mockResolvedValue([
+        booking(2, '2027-03-22T08:00:00Z', '2027-03-22T09:00:00Z'),
+      ]);
 
       await expect(service.create(USER_ID, dto)).rejects.toThrow(
-        InternalServerErrorException,
+        ConflictException,
       );
-      expect(usersService.findFirstActiveByRole).toHaveBeenCalledWith(
-        'mechanic',
-      );
+      expect(bikesService.findOne).not.toHaveBeenCalled();
       expect(prisma.intervention.create).not.toHaveBeenCalled();
+    });
+
+    it('affecte le premier mécanicien libre sur le créneau', async () => {
+      usersService.findSchedulesByRole.mockResolvedValue([
+        mechanic(2),
+        mechanic(3),
+      ]);
+      prisma.intervention.findMany.mockResolvedValue([
+        booking(2, '2027-03-22T08:00:00Z', '2027-03-22T09:00:00Z'),
+      ]);
+
+      await service.create(USER_ID, dto);
+
+      expect(prisma.intervention.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ mechanicId: 3 }),
+        }),
+      );
     });
 
     it("compte les interventions à venir non annulées et non supprimées de l'user", async () => {
