@@ -5,12 +5,10 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { UsersService } from 'src/users/users.service';
 import { CreateUserDto } from 'src/users/dto/create-user.dto';
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
+import type { AuthUser } from './decorators/current-user.decorator';
 
-const reqAs = (userId: number) =>
-  ({
-    user: { userId, email: 'test@test.com', roles: [] },
-  }) as unknown as Request;
+const ME: AuthUser = { userId: 1, email: 'test@test.com', roles: ['admin'] };
 
 describe('AuthController', () => {
   let controller: AuthController;
@@ -100,20 +98,21 @@ describe('AuthController', () => {
   });
 
   describe('me', () => {
-    it('renvoie le user courant', async () => {
+    it('renvoie le user courant avec les rôles de la session', async () => {
       const user = { id: 1, email: 'test@test.com' };
       usersService.findById.mockResolvedValue(user);
 
-      await expect(controller.me(reqAs(1))).resolves.toBe(user);
+      await expect(controller.me(ME)).resolves.toEqual({
+        ...user,
+        roles: ['admin'],
+      });
       expect(usersService.findById).toHaveBeenCalledWith(1);
     });
 
     it('401 si le compte n’existe plus (token encore valide)', async () => {
       usersService.findById.mockResolvedValue(null);
 
-      await expect(controller.me(reqAs(1))).rejects.toThrow(
-        UnauthorizedException,
-      );
+      await expect(controller.me(ME)).rejects.toThrow(UnauthorizedException);
     });
   });
 

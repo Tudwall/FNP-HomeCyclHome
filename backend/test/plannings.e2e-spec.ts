@@ -107,6 +107,14 @@ describe('Plannings (e2e)', () => {
 
       await agent.get('/planning-templates').expect(403);
     });
+
+    it('GET /auth/me expose le rôle admin', async () => {
+      const agent = await loggedAgent(adminEmail);
+
+      const res = await agent.get('/auth/me').expect(200);
+
+      expect((res.body as { roles: string[] }).roles).toEqual([Role.Admin]);
+    });
   });
 
   describe('POST /planning-templates', () => {
