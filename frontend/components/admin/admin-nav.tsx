@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Wrench } from "lucide-react";
+import { Wrench, CalendarClock } from "lucide-react";
 
 const ITEMS = [
 	{ href: "/admin/mecaniciens", label: "Mécaniciens", icon: Wrench },
+	{ href: "/admin/plannings", label: "Plannings", icon: CalendarClock },
 ] as const;
 
 export function AdminNav() {

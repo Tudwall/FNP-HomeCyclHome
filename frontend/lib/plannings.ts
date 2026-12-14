@@ -22,8 +22,14 @@ export type Mechanic = {
 	planningTemplate: { id: number; label: string } | null;
 };
 
-export const getPlanningTemplates = cache(() =>
+export const getMechanics = cache(() => apiFetch<Mechanic[]>("/mechanics"));
+
+export const getPlanningTemplateList = cache(() =>
 	apiFetch<PlanningTemplate[]>("/planning-templates"),
 );
 
-export const getMechanics = cache(() => apiFetch<Mechanic[]>("/mechanics"));
+export const getPlanningTemplate = cache(
+	async (id: number): Promise<PlanningTemplate | null> =>
+		(await getPlanningTemplateList()).find((template) => template.id === id) ??
+		null,
+);

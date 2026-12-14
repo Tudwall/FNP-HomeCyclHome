@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/session";
-import { getMechanics, getPlanningTemplates } from "@/lib/plannings";
+import { getMechanics, getPlanningTemplateList } from "@/lib/plannings";
 import { assignPlanningTemplateAction } from "@/app/actions/plannings";
 import { AssignTemplateForm } from "@/components/admin/assign-template-form";
 
@@ -10,7 +10,7 @@ export default async function MechanicsPage() {
 	await requireAdmin();
 	const [mechanics, templates] = await Promise.all([
 		getMechanics(),
-		getPlanningTemplates(),
+		getPlanningTemplateList(),
 	]);
 	const options = templates.map(({ id, label }) => ({ value: id, label }));
 
