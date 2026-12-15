@@ -157,11 +157,6 @@ describe('Interventions (e2e)', () => {
     const clientId = await signup(email);
     const otherId = await signup(otherEmail);
 
-    await prisma.role.upsert({
-      where: { id: MECHANIC_ROLE_ID },
-      update: {},
-      create: { id: MECHANIC_ROLE_ID, label: 'mechanic' },
-    });
     templateId = (
       await prisma.planningTemplate.create({
         data: {
