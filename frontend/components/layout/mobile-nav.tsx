@@ -10,9 +10,11 @@ type NavItem = { href: string; label: string };
 export function MobileNav({
 	items,
 	isAuthenticated,
+	isAdmin,
 }: {
 	items: readonly NavItem[];
 	isAuthenticated: boolean;
+	isAdmin: boolean;
 }) {
 	const [isOpen, setIsOpen] = useState(false);
 
@@ -47,6 +49,15 @@ export function MobileNav({
 						))}
 						{isAuthenticated ? (
 							<>
+								{isAdmin && (
+									<Link
+										href="/admin/mecaniciens"
+										onClick={() => setIsOpen(false)}
+										className="text-sm font-medium text-navy"
+									>
+										Administration
+									</Link>
+								)}
 								<Link
 									href="/mon-compte"
 									onClick={() => setIsOpen(false)}

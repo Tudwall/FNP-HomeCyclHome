@@ -3,7 +3,7 @@ import { BikesController } from './bikes.controller';
 import { BikesService } from './bikes.service';
 import type { AuthUser } from 'src/auth/decorators/current-user.decorator';
 
-const user: AuthUser = { userId: 14, email: 'alice@test.com' };
+const user: AuthUser = { userId: 14, email: 'alice@test.com', roles: [] };
 
 describe('BikesController', () => {
   let controller: BikesController;

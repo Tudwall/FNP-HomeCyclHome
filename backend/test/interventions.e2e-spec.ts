@@ -5,7 +5,7 @@ import request from 'supertest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AppModule } from 'src/app.module';
 import { configureApp } from 'src/configure-app';
-import { SLOT_HOURS, TIMEZONE } from 'src/interventions/slots';
+import { TIMEZONE } from 'src/interventions/slots';
 import { MAX_UPCOMING_INTERVENTIONS } from 'src/interventions/interventions.service';
 
 const DOMAIN = '@interventions-e2e.test';
@@ -13,6 +13,11 @@ const REF = 'E2E interventions';
 const HOUR_MS = 60 * 60 * 1000;
 const MECHANIC_ROLE_ID = 2;
 const UNKNOWN_ID = 2147483647;
+const SLOT_HOURS = [9, 10, 11, 14, 15, 16, 17];
+const PERIODS = [1, 2, 3, 4, 5, 6].flatMap((dayOfWeek) => [
+  { dayOfWeek, startMinute: 540, endMinute: 720 },
+  { dayOfWeek, startMinute: 840, endMinute: 1080 },
+]);
 
 type Slot = { startsAt: string; endsAt: string };
 
@@ -20,6 +25,7 @@ type BookOptions = {
   cancelledOn?: Date | null;
   deletedOn?: Date | null;
   bike?: number;
+  mechanic?: number;
 };
 
 describe('Interventions (e2e)', () => {
@@ -36,6 +42,8 @@ describe('Interventions (e2e)', () => {
   let bikeId: number;
   let otherBikeId: number;
   let addressId: number;
+  let otherMechanicId: number;
+  let templateId: number;
 
   const ownedByFixture = { bike: { appUser: { email: { endsWith: DOMAIN } } } };
 
@@ -62,6 +70,9 @@ describe('Interventions (e2e)', () => {
     await prisma.bikeBrand.deleteMany({ where: { name: { startsWith: REF } } });
     await prisma.bikeType.deleteMany({ where: { name: { startsWith: REF } } });
     await prisma.job.deleteMany({ where: { name: { startsWith: REF } } });
+    await prisma.planningTemplate.deleteMany({
+      where: { label: { startsWith: REF } },
+    });
   }
 
   async function signup(userEmail: string): Promise<number> {
@@ -81,6 +92,25 @@ describe('Interventions (e2e)', () => {
     return agent;
   }
 
+  async function createMechanic(
+    prefix: string,
+    planningTemplateId: number | null,
+  ) {
+    const { id } = await prisma.appUser.create({
+      data: {
+        email: `${prefix}${DOMAIN}`,
+        password: 'unused',
+        firstName: 'Méca',
+        lastName: 'Nicien',
+        planningTemplateId,
+      },
+    });
+    await prisma.user_role.create({
+      data: { userId: id, roleId: MECHANIC_ROLE_ID },
+    });
+    return id;
+  }
+
   async function fetchSlots(): Promise<Slot[]> {
     const agent = await loggedAgent();
     const res = await agent.get('/interventions/slots').expect(200);
@@ -89,7 +119,12 @@ describe('Interventions (e2e)', () => {
 
   function book(
     slot: Slot,
-    { cancelledOn = null, deletedOn = null, bike = bikeId }: BookOptions = {},
+    {
+      cancelledOn = null,
+      deletedOn = null,
+      bike = bikeId,
+      mechanic = mechanicId,
+    }: BookOptions = {},
   ) {
     return prisma.intervention.create({
       data: {
@@ -98,7 +133,7 @@ describe('Interventions (e2e)', () => {
         cancelledOn,
         deletedOn,
         jobId,
-        mechanicId,
+        mechanicId: mechanic,
         bikeId: bike,
         addressId,
         status: cancelledOn ? 'cancelled' : 'pending',
@@ -122,25 +157,21 @@ describe('Interventions (e2e)', () => {
     const clientId = await signup(email);
     const otherId = await signup(otherEmail);
 
-    mechanicId = (
-      await prisma.appUser.create({
-        data: {
-          email: `mechanic${DOMAIN}`,
-          password: 'unused',
-          firstName: 'Méca',
-          lastName: 'Nicien',
-        },
-      })
-    ).id;
-
     await prisma.role.upsert({
       where: { id: MECHANIC_ROLE_ID },
       update: {},
       create: { id: MECHANIC_ROLE_ID, label: 'mechanic' },
     });
-    await prisma.user_role.create({
-      data: { userId: mechanicId, roleId: MECHANIC_ROLE_ID },
-    });
+    templateId = (
+      await prisma.planningTemplate.create({
+        data: {
+          label: `${REF} planning`,
+          periods: { createMany: { data: PERIODS } },
+        },
+      })
+    ).id;
+    mechanicId = await createMechanic('mechanic', templateId);
+    otherMechanicId = await createMechanic('other-mechanic', null);
 
     const typeId = (
       await prisma.bikeType.create({ data: { name: `${REF} type` } })
@@ -240,6 +271,58 @@ describe('Interventions (e2e)', () => {
     const after = await fetchSlots();
 
     expect(after).toContainEqual(target);
+  });
+
+  it('une intervention à cheval bloque les deux créneaux qu’elle chevauche', async () => {
+    const before = await fetchSlots();
+    const i = before.findIndex(
+      (slot, j) => before[j + 1]?.startsAt === slot.endsAt,
+    );
+    const [target, next] = [before[i], before[i + 1]];
+    const startsAt = Temporal.Instant.from(target.startsAt).add({
+      minutes: 30,
+    });
+
+    await book({
+      startsAt: startsAt.toString(),
+      endsAt: startsAt.add({ hours: 1 }).toString(),
+    });
+    const after = await fetchSlots();
+
+    expect(after).not.toContainEqual(target);
+    expect(after).not.toContainEqual(next);
+  });
+
+  describe('plusieurs mécaniciens', () => {
+    afterEach(async () => {
+      await prisma.appUser.update({
+        where: { id: otherMechanicId },
+        data: { planningTemplateId: null },
+      });
+    });
+
+    it("un créneau pris chez l'un reste proposé, la réservation va à l'autre", async () => {
+      await prisma.appUser.update({
+        where: { id: otherMechanicId },
+        data: { planningTemplateId: templateId },
+      });
+      const target = (await fetchSlots())[10];
+      await book(target);
+
+      expect(await fetchSlots()).toContainEqual(target);
+
+      const agent = await loggedAgent();
+      const res = await agent
+        .post('/interventions')
+        .send({ bikeId, jobId, startsAt: target.startsAt })
+        .expect(201);
+      const created = await prisma.intervention.findUniqueOrThrow({
+        where: { id: (res.body as { id: number }).id },
+      });
+
+      expect(created.mechanicId).toBe(otherMechanicId);
+      expect(await fetchSlots()).not.toContainEqual(target);
+    });
   });
 
   describe('POST /interventions', () => {

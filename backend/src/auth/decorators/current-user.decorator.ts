@@ -4,6 +4,7 @@ import type { Request } from 'express';
 export interface AuthUser {
   userId: number;
   email: string;
+  roles: string[];
 }
 
 export const currentUserFactory = (

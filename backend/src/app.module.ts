@@ -12,6 +12,8 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { CatalogModule } from './catalog/catalog.module';
 import { AddressesModule } from './addresses/addresses.module';
 import { InterventionsModule } from './interventions/interventions.module';
+import { RolesGuard } from './auth/guards/roles.guard';
+import { PlanningsModule } from './plannings/plannings.module';
 
 @Module({
   imports: [
@@ -27,11 +29,13 @@ import { InterventionsModule } from './interventions/interventions.module';
     CatalogModule,
     AddressesModule,
     InterventionsModule,
+    PlanningsModule,
   ],
   controllers: [AppController],
   providers: [
     { provide: APP_FILTER, useClass: PrismaExceptionFilter },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
   ],
 })
 export class AppModule {}

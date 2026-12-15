@@ -1,13 +1,16 @@
 import "server-only";
 import { cache } from "react";
 import { apiFetch, ApiError } from "./api";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+
+const ADMIN_ROLE = "admin";
 
 export type SessionUser = {
 	id: number;
 	email: string;
 	firstName: string;
 	lastName: string;
+	roles: string[];
 };
 
 export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
@@ -30,5 +33,15 @@ export const getOptionalUser = cache(async (): Promise<SessionUser | null> => {
 export async function requireUser(): Promise<SessionUser> {
 	const user = await getCurrentUser();
 	if (!user) redirect("/connexion");
+	return user;
+}
+
+export function isAdmin(user: SessionUser | null): boolean {
+	return user?.roles.includes(ADMIN_ROLE) ?? false;
+}
+
+export async function requireAdmin(): Promise<SessionUser> {
+	const user = await requireUser();
+	if (!isAdmin(user)) notFound();
 	return user;
 }
