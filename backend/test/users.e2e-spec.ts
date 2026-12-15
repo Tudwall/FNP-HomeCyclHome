@@ -154,7 +154,11 @@ describe('Users & Auth (e2e)', () => {
     it('avec cookie -> 200 sans password', async () => {
       const agent = await agentFor(loginEmail);
       const res = await agent.get('/auth/me').expect(200);
-      expect(res.body).toMatchObject({ id: loginId, email: loginEmail });
+      expect(res.body).toMatchObject({
+        id: loginId,
+        email: loginEmail,
+        roles: [],
+      });
       expect(res.body).not.toHaveProperty('password');
     });
   });

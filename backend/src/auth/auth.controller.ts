@@ -6,14 +6,13 @@ import {
   Body,
   Res,
   Get,
-  Req,
   UnauthorizedException,
   UseGuards,
   Patch,
   Delete,
 } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
 import { AuthService } from './auth.service';
 import { CreateUserDto } from 'src/users/dto/create-user.dto';
 import { LoginDto } from './dto/login.dto';
@@ -76,13 +75,12 @@ export class AuthController {
   }
 
   @Get('me')
-  async me(@Req() req: Request) {
-    const { userId } = req.user as { userId: number; email: string };
-    const user = await this.usersService.findById(userId);
+  async me(@CurrentUser() authUser: AuthUser) {
+    const user = await this.usersService.findById(authUser.userId);
     if (!user) {
       throw new UnauthorizedException('Session invalide');
     }
-    return user;
+    return { ...user, roles: authUser.roles };
   }
 
   @UseGuards(ThrottlerGuard)

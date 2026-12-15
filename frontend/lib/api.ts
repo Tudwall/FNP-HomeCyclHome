@@ -1,5 +1,5 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers as incomingHeaders } from "next/headers";
 
 function apiUrl(): string {
 	const url = process.env.API_URL;
@@ -28,6 +28,8 @@ async function request(
 ) {
 	const h = new Headers(headers);
 	if (body !== undefined) h.set("Content-Type", "application/json");
+	const clientIp = (await incomingHeaders()).get("x-real-ip");
+	if (clientIp) h.set("X-Forwarded-For", clientIp);
 	if (auth) {
 		const token = (await cookies()).get("access_token")?.value;
 		if (token) h.set("Cookie", `access_token=${token}`);

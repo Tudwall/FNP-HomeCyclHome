@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { NextRequest } from "next/server";
 
-const PROTECTED = ["/mon-compte", "/reserver"];
+const PROTECTED = ["/mon-compte", "/reserver", "/admin"];
 const GUEST_ONLY = ["/connexion", "/inscription"];
 
 export function proxy(request: NextRequest) {

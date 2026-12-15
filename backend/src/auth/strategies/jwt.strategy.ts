@@ -4,6 +4,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { Request } from 'express';
 import { UsersService } from 'src/users/users.service';
+import { AuthUser } from '../decorators/current-user.decorator';
 
 interface JwtPayload {
   sub: number;
@@ -28,11 +29,15 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: JwtPayload) {
-    const user = await this.users.findById(payload.sub);
+  async validate(payload: JwtPayload): Promise<AuthUser> {
+    const user = await this.users.findSessionUser(payload.sub);
     if (!user) {
       throw new UnauthorizedException();
     }
-    return { userId: user.id, email: user.email };
+    return {
+      userId: user.id,
+      email: user.email,
+      roles: user.userRole.map(({ role }) => role.label),
+    };
   }
 }

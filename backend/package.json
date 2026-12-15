@@ -91,7 +91,8 @@
       "!**/generated/**",
       "!main.ts",
       "!configure-app.ts",
-      "!**/*.module.ts"
+      "!**/*.module.ts",
+      "!**/dto/**"
     ],
     "coverageDirectory": "../coverage",
     "coverageThreshold": {

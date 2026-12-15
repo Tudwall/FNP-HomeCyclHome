@@ -54,4 +54,18 @@ describe('Throttle e2e', () => {
 
     expect(res.headers['retry-after']).toBeDefined();
   });
+
+  it('le quota est compté par IP client transmise en X-Forwarded-For', async () => {
+    const signupForm = (ip: string) =>
+      request(server)
+        .post('/auth/signup')
+        .set('X-Forwarded-For', ip)
+        .send({ email: 'not-an-email' });
+
+    for (let i = 0; i < 5; i++) {
+      await signupForm('203.0.113.1').expect(400);
+    }
+    await signupForm('203.0.113.1').expect(429);
+    await signupForm('203.0.113.2').expect(400);
+  });
 });
