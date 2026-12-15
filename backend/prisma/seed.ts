@@ -60,13 +60,7 @@ async function main() {
     }
   }
 
-  const MECHANIC_ROLE = { id: 2, label: 'mechanic' };
-
-  const mechanicRole = await prisma.role.upsert({
-    where: { id: MECHANIC_ROLE.id },
-    update: { label: MECHANIC_ROLE.label },
-    create: MECHANIC_ROLE,
-  });
+  const MECHANIC_ROLE_ID = 2;
 
   const mechanicPwdHash = await bcrypt.hash('bob64', SALT_ROUNDS);
 
@@ -82,9 +76,9 @@ async function main() {
   });
 
   await prisma.user_role.upsert({
-    where: { userId_roleId: { userId: mechanic.id, roleId: mechanicRole.id } },
+    where: { userId_roleId: { userId: mechanic.id, roleId: MECHANIC_ROLE_ID } },
     update: {},
-    create: { userId: mechanic.id, roleId: mechanicRole.id },
+    create: { userId: mechanic.id, roleId: MECHANIC_ROLE_ID },
   });
 
   const JOBS = [
