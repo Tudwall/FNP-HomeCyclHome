@@ -68,21 +68,11 @@ describe('Plannings (e2e)', () => {
 
     clientId = await signup(clientEmail);
     const adminId = await signup(adminEmail);
-    await prisma.role.upsert({
-      where: { id: ADMIN_ROLE_ID },
-      update: {},
-      create: { id: ADMIN_ROLE_ID, label: Role.Admin },
-    });
     await prisma.user_role.create({
       data: { userId: adminId, roleId: ADMIN_ROLE_ID },
     });
 
     mechanicId = await signup(`mechanic${DOMAIN}`);
-    await prisma.role.upsert({
-      where: { id: MECHANIC_ROLE_ID },
-      update: {},
-      create: { id: MECHANIC_ROLE_ID, label: Role.Mechanic },
-    });
     await prisma.user_role.create({
       data: { userId: mechanicId, roleId: MECHANIC_ROLE_ID },
     });
