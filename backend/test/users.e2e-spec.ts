@@ -5,6 +5,9 @@ import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { configureApp } from 'src/configure-app';
 import { PrismaService } from 'prisma/prisma.service';
+import { GeocodingService } from 'src/geocoding/geocoding.service';
+
+const PAU = { longitude: -0.3708, latitude: 43.2951 };
 
 describe('Users & Auth (e2e)', () => {
   let app: INestApplication;
@@ -32,6 +35,12 @@ describe('Users & Auth (e2e)', () => {
     return agent;
   }
 
+  async function locationsOf(userId: number) {
+    const rows = await prisma.$queryRaw<{ location: unknown }[]>`
+        SELECT location FROM full_address WHERE user_id = ${userId}`;
+    return rows.map((row) => row.location);
+  }
+
   async function cleanup() {
     const testUsers = {
       OR: [
@@ -46,7 +55,10 @@ describe('Users & Auth (e2e)', () => {
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(GeocodingService)
+      .useValue({ geocode: jest.fn().mockResolvedValue(PAU) })
+      .compile();
 
     app = moduleFixture.createNestApplication();
     configureApp(app);
@@ -304,6 +316,8 @@ describe('Users & Auth (e2e)', () => {
         })
         .expect(200);
 
+      expect(await locationsOf(id)).toEqual([expect.anything()]);
+
       await agent.delete('/auth/account').send({ password }).expect(204);
 
       const addresses = await prisma.address.findMany({
@@ -316,6 +330,8 @@ describe('Users & Auth (e2e)', () => {
         postalCode: '35000',
         deletedOn: expect.any(Date),
       });
+
+      expect(await locationsOf(id)).toEqual([null]);
 
       await agent.get('/bikes').expect(401);
 

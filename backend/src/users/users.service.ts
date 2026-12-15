@@ -133,6 +133,8 @@ export class UsersService {
         where: { userId: id, deletedOn: null },
         data: { deletedOn: now },
       }),
+      this.prisma.$executeRaw`
+      UPDATE full_address SET location = NULL WHERE user_id = ${id}`,
     ]);
   }
 
