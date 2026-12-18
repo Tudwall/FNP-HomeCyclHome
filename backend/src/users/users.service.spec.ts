@@ -21,6 +21,7 @@ describe('UsersService', () => {
       updateMany: jest.Mock;
     };
     $transaction: jest.Mock;
+    $executeRaw: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -35,6 +36,7 @@ describe('UsersService', () => {
       bike: { updateMany: jest.fn() },
       address: { updateMany: jest.fn() },
       $transaction: jest.fn(),
+      $executeRaw: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -160,6 +162,8 @@ describe('UsersService', () => {
       const userOp = Symbol('userOp');
       const addressScrubOp = Symbol('addressScrubOp');
       const addressDeleteOp = Symbol('addressDeleteOp');
+      const locationOp = Symbol('locationOp');
+      prisma.$executeRaw.mockReturnValue(locationOp);
       prisma.bike.updateMany.mockReturnValue(bikeOp);
       prisma.appUser.update.mockReturnValue(userOp);
       prisma.address.updateMany
@@ -196,6 +200,7 @@ describe('UsersService', () => {
         userOp,
         addressScrubOp,
         addressDeleteOp,
+        locationOp,
       ]);
     });
   });

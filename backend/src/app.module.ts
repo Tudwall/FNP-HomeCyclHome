@@ -14,6 +14,7 @@ import { AddressesModule } from './addresses/addresses.module';
 import { InterventionsModule } from './interventions/interventions.module';
 import { RolesGuard } from './auth/guards/roles.guard';
 import { PlanningsModule } from './plannings/plannings.module';
+import { ZonesModule } from './zones/zones.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { PlanningsModule } from './plannings/plannings.module';
     AddressesModule,
     InterventionsModule,
     PlanningsModule,
+    ZonesModule,
   ],
   controllers: [AppController],
   providers: [

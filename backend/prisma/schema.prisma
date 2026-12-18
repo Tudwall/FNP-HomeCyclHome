@@ -107,23 +107,23 @@ model file {
 }
 
 model Address {
-  id            Int            @id @default(autoincrement())
-  number        String?        @db.VarChar(50)
-  street        String         @db.VarChar(150)
-  postalCode    String         @map("postal_code") @db.VarChar(10)
-  locality      String         @db.VarChar(100)
-  region        String?        @db.VarChar(100)
-  country       String         @default("France") @db.VarChar(100)
-  createdOn     DateTime       @default(now()) @map("created_on") @db.Timestamp(6)
-  deletedOn     DateTime?      @map("deleted_on") @db.Timestamp(6)
-  userId        Int?           @map("user_id")
-  zoneId        Int?           @map("zone_id")
+  id            Int                                   @id @default(autoincrement())
+  number        String?                               @db.VarChar(50)
+  street        String                                @db.VarChar(150)
+  postalCode    String                                @map("postal_code") @db.VarChar(10)
+  locality      String                                @db.VarChar(100)
+  region        String?                               @db.VarChar(100)
+  country       String                                @default("France") @db.VarChar(100)
+  location      Unsupported("geometry(Point, 4326)")?
+  createdOn     DateTime                              @default(now()) @map("created_on") @db.Timestamp(6)
+  deletedOn     DateTime?                             @map("deleted_on") @db.Timestamp(6)
+  userId        Int?                                  @map("user_id")
   interventions intervention[]
-  appUser       AppUser?       @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  appUser       AppUser?                              @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   companyInfo   company_info?
-  zone          zone?          @relation(fields: [zoneId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([userId])
+  @@index([location], type: Gist)
   @@map("full_address")
 }
 
@@ -233,13 +233,13 @@ model user_role {
 }
 
 model zone {
-  id          Int                     @id
-  coordinates Unsupported("geometry")
-  label       String                  @db.VarChar(50)
-  createdOn   DateTime                @default(now()) @map("created_on") @db.Timestamp(6)
-  updatedOn   DateTime?               @updatedAt @map("updated_on") @db.Timestamp(6)
-  deletedOn   DateTime?               @map("deleted_on") @db.Timestamp(6)
-  addresses   Address[]
+  id        Int                                    @id @default(autoincrement())
+  label     String                                 @unique @db.VarChar(100)
+  boundary  Unsupported("geometry(Polygon, 4326)")
+  createdOn DateTime                               @default(now()) @map("created_on") @db.Timestamp(6)
+  updatedOn DateTime?                              @updatedAt @map("updated_on") @db.Timestamp(6)
+
+  @@index([boundary], type: Gist)
 }
 
 enum intervention_status {

@@ -1,12 +1,15 @@
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, ServiceUnavailableException } from '@nestjs/common';
 import request from 'supertest';
 import { PrismaService } from 'prisma/prisma.service';
 import { App } from 'supertest/types';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AppModule } from 'src/app.module';
 import { configureApp } from 'src/configure-app';
+import { GeocodingService } from 'src/geocoding/geocoding.service';
 
 const DOMAIN = '@addresses-e2e.test';
+const PAU = { longitude: -0.3708, latitude: 43.2951 };
+const geocoding = { geocode: jest.fn() };
 
 describe('Address (e2e)', () => {
   let app: INestApplication;
@@ -49,7 +52,10 @@ describe('Address (e2e)', () => {
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(GeocodingService)
+      .useValue(geocoding)
+      .compile();
 
     app = moduleFixture.createNestApplication();
     configureApp(app);
@@ -62,6 +68,17 @@ describe('Address (e2e)', () => {
     ownerId = await signup(ownerEmail);
     await signup(otherEmail);
   });
+
+  beforeEach(() => {
+    geocoding.geocode.mockReset().mockResolvedValue(PAU);
+  });
+
+  async function locationOf(id: number) {
+    const [row] = await prisma.$queryRaw<{ x: number; y: number }[]>`
+        SELECT ST_X(location) AS x, ST_Y(location) AS y
+        FROM full_address WHERE id = ${id}`;
+    return row;
+  }
 
   afterAll(async () => {
     await cleanup();
@@ -131,6 +148,33 @@ describe('Address (e2e)', () => {
     it("l'adresse d'un autre n'est jamais visible", async () => {
       const other = await agentFor(otherEmail);
       await other.get('/address').expect(404);
+    });
+
+    it('enregistre le point géocodé de la nouvelle adresse', async () => {
+      const agent = await agentFor(otherEmail);
+
+      const res = await agent.put('/address').send(valid).expect(200);
+
+      await expect(
+        locationOf((res.body as { id: number }).id),
+      ).resolves.toEqual({
+        x: PAU.longitude,
+        y: PAU.latitude,
+      });
+    });
+
+    it('adresse introuvable -> 400', async () => {
+      geocoding.geocode.mockResolvedValue(null);
+      const agent = await agentFor(otherEmail);
+
+      await agent.put('/address').send(valid).expect(400);
+    });
+
+    it('géocodage indisponible -> 503', async () => {
+      geocoding.geocode.mockRejectedValue(new ServiceUnavailableException());
+      const agent = await agentFor(otherEmail);
+
+      await agent.put('/address').send(valid).expect(503);
     });
   });
 });
