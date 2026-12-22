@@ -13,6 +13,7 @@ describe('UsersService', () => {
       findUnique: jest.Mock;
       update: jest.Mock;
       updateMany: jest.Mock;
+      count: jest.Mock;
     };
     bike: {
       updateMany: jest.Mock;
@@ -21,6 +22,7 @@ describe('UsersService', () => {
       updateMany: jest.Mock;
     };
     $transaction: jest.Mock;
+    $executeRaw: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -31,10 +33,12 @@ describe('UsersService', () => {
         findUnique: jest.fn(),
         update: jest.fn(),
         updateMany: jest.fn(),
+        count: jest.fn(),
       },
       bike: { updateMany: jest.fn() },
       address: { updateMany: jest.fn() },
       $transaction: jest.fn(),
+      $executeRaw: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -160,6 +164,8 @@ describe('UsersService', () => {
       const userOp = Symbol('userOp');
       const addressScrubOp = Symbol('addressScrubOp');
       const addressDeleteOp = Symbol('addressDeleteOp');
+      const locationOp = Symbol('locationOp');
+      prisma.$executeRaw.mockReturnValue(locationOp);
       prisma.bike.updateMany.mockReturnValue(bikeOp);
       prisma.appUser.update.mockReturnValue(userOp);
       prisma.address.updateMany
@@ -196,6 +202,7 @@ describe('UsersService', () => {
         userOp,
         addressScrubOp,
         addressDeleteOp,
+        locationOp,
       ]);
     });
   });
@@ -278,6 +285,7 @@ describe('UsersService', () => {
           lastName: true,
           email: true,
           planningTemplate: { select: { id: true, label: true } },
+          zone: { select: { id: true, label: true } },
         },
         orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
       });
@@ -319,6 +327,44 @@ describe('UsersService', () => {
       await expect(
         service.assignPlanningTemplate(5, 'mechanic', 3),
       ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('assignZone', () => {
+    it('affecte la zone au user non supprimé ayant le rôle', async () => {
+      prisma.appUser.updateMany.mockResolvedValue({ count: 1 });
+
+      await expect(
+        service.assignZone(5, 'mechanic', 7),
+      ).resolves.toBeUndefined();
+
+      expect(prisma.appUser.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 5,
+          deletedOn: null,
+          userRole: { some: { role: { label: 'mechanic' } } },
+        },
+        data: { zoneId: 7 },
+      });
+    });
+
+    it('lève NotFoundException si aucun user ne correspond', async () => {
+      prisma.appUser.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(service.assignZone(5, 'mechanic', null)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('countActiveByZone', () => {
+    it('compte les users non supprimés affectés à la zone', async () => {
+      prisma.appUser.count.mockResolvedValue(2);
+
+      await expect(service.countActiveByZone(7)).resolves.toBe(2);
+      expect(prisma.appUser.count).toHaveBeenCalledWith({
+        where: { zoneId: 7, deletedOn: null },
+      });
     });
   });
 });

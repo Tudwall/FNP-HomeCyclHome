@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { PrismaService } from 'prisma/prisma.service';
-import { AppUser } from '../generated/prisma/client';
+import { AppUser, type Prisma } from '../generated/prisma/client';
 import { randomBytes } from 'node:crypto';
 
 @Injectable()
@@ -78,6 +78,7 @@ export class UsersService {
         lastName: true,
         email: true,
         planningTemplate: { select: { id: true, label: true } },
+        zone: { select: { id: true, label: true } },
       },
       orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
     });
@@ -87,6 +88,27 @@ export class UsersService {
     userId: number,
     role: string,
     templateId: number | null,
+  ) {
+    return this.updateActiveByRole(userId, role, {
+      planningTemplateId: templateId,
+    });
+  }
+
+  assignZone(userId: number, role: string, zoneId: number | null) {
+    return this.updateActiveByRole(userId, role, { zoneId });
+  }
+
+  countActiveByZone(zoneId: number) {
+    return this.prisma.appUser.count({ where: { zoneId, deletedOn: null } });
+  }
+
+  private async updateActiveByRole(
+    userId: number,
+    role: string,
+    data: Pick<
+      Prisma.AppUserUncheckedUpdateManyInput,
+      'planningTemplateId' | 'zoneId'
+    >,
   ): Promise<void> {
     const { count } = await this.prisma.appUser.updateMany({
       where: {
@@ -94,7 +116,7 @@ export class UsersService {
         deletedOn: null,
         userRole: { some: { role: { label: role } } },
       },
-      data: { planningTemplateId: templateId },
+      data,
     });
     if (count === 0) throw new NotFoundException('Mécanicien introuvable');
   }
@@ -133,6 +155,8 @@ export class UsersService {
         where: { userId: id, deletedOn: null },
         data: { deletedOn: now },
       }),
+      this.prisma.$executeRaw`
+      UPDATE full_address SET location = NULL WHERE user_id = ${id}`,
     ]);
   }
 

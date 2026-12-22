@@ -12,6 +12,7 @@ import { Roles } from 'src/auth/decorators/roles.decorator';
 import { Role } from 'src/auth/roles';
 import { UsersService } from 'src/users/users.service';
 import { AssignPlanningTemplateDto } from './dto/assign-planning-template.dto';
+import { AssignZoneDto } from './dto/assign-zone.dto';
 
 @Roles(Role.Admin)
 @Controller('mechanics')
@@ -34,5 +35,14 @@ export class MechanicsController {
       Role.Mechanic,
       dto.templateId,
     );
+  }
+
+  @Put(':id/zone')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  assignZone(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AssignZoneDto,
+  ) {
+    return this.usersService.assignZone(id, Role.Mechanic, dto.zoneId);
   }
 }

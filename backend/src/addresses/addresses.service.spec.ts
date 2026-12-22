@@ -1,6 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AddressesService } from './addresses.service';
 import { PrismaService } from 'prisma/prisma.service';
+import { GeocodingService } from 'src/geocoding/geocoding.service';
+import { BadRequestException } from '@nestjs/common';
 
 const publicSelect = {
   id: true,
@@ -20,7 +22,9 @@ describe('AddressesService', () => {
       create: jest.Mock;
     };
     $transaction: jest.Mock;
+    $executeRaw: jest.Mock;
   };
+  let geocoding: { geocode: jest.Mock };
 
   beforeEach(async () => {
     prisma = {
@@ -30,12 +34,17 @@ describe('AddressesService', () => {
         create: jest.fn(),
       },
       $transaction: jest.fn(),
+      $executeRaw: jest.fn(),
+    };
+    geocoding = {
+      geocode: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AddressesService,
         { provide: PrismaService, useValue: prisma },
+        { provide: GeocodingService, useValue: geocoding },
       ],
     }).compile();
 
@@ -56,21 +65,26 @@ describe('AddressesService', () => {
   });
 
   describe('replace', () => {
-    it("désactive l'ancienne et crée la nouvelle dans une transaction, renvoie la nouvelle", async () => {
-      const dto = {
-        street: 'rue des Lilas',
-        postalCode: '35000',
-        locality: 'Rennes',
-      };
-      const deactivateOp = Symbol('deactivateOp');
-      const createOp = Symbol('createOp');
+    const dto = {
+      street: 'rue des Lilas',
+      postalCode: '35000',
+      locality: 'Rennes',
+    };
+
+    it("géocode, désactive l'ancienne, crée la nouvelle et enregistre son point", async () => {
       const created = { id: 2 };
-      prisma.address.updateMany.mockReturnValue(deactivateOp);
-      prisma.address.create.mockReturnValue(createOp);
-      prisma.$transaction.mockResolvedValue([{ count: 1 }, created]);
+      geocoding.geocode.mockResolvedValue({
+        longitude: -1.68,
+        latitude: 48.11,
+      });
+      prisma.address.create.mockResolvedValue(created);
+      prisma.$transaction.mockImplementation(
+        (callback: (tx: typeof prisma) => Promise<unknown>) => callback(prisma),
+      );
 
       await expect(service.replace(14, dto)).resolves.toBe(created);
 
+      expect(geocoding.geocode).toHaveBeenCalledWith(dto);
       expect(prisma.address.updateMany).toHaveBeenCalledWith({
         where: { userId: 14, deletedOn: null },
         data: { deletedOn: expect.any(Date) },
@@ -79,10 +93,21 @@ describe('AddressesService', () => {
         data: { ...dto, userId: 14 },
         select: publicSelect,
       });
-      expect(prisma.$transaction).toHaveBeenCalledWith([
-        deactivateOp,
-        createOp,
-      ]);
+      expect(prisma.$executeRaw).toHaveBeenCalledWith(
+        expect.anything(),
+        -1.68,
+        48.11,
+        2,
+      );
+    });
+
+    it('adresse introuvable -> 400 sans toucher à la base', async () => {
+      geocoding.geocode.mockResolvedValue(null);
+
+      await expect(service.replace(14, dto)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
     });
   });
 });
