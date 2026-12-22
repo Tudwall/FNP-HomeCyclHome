@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ZonesService } from './zones.service';
 import { ZoneDto } from './dto/zone.dto';
 import { PrismaService } from 'prisma/prisma.service';
+import { UsersService } from 'src/users/users.service';
 import {
   BadRequestException,
   ConflictException,
@@ -31,14 +32,22 @@ describe('ZonesService', () => {
     $queryRaw: jest.Mock;
     zone: { findUnique: jest.Mock; delete: jest.Mock };
   };
+  let usersService: { countActiveByZone: jest.Mock };
 
   beforeEach(async () => {
     prisma = {
       $queryRaw: jest.fn(),
       zone: { findUnique: jest.fn(), delete: jest.fn() },
     };
+    usersService = {
+      countActiveByZone: jest.fn().mockResolvedValue(0),
+    };
     const module: TestingModule = await Test.createTestingModule({
-      providers: [ZonesService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        ZonesService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: UsersService, useValue: usersService },
+      ],
     }).compile();
 
     service = module.get<ZonesService>(ZonesService);
@@ -118,9 +127,19 @@ describe('ZonesService', () => {
     });
   });
 
-  it('remove supprime par id', async () => {
-    await service.remove(3);
+  describe('remove', () => {
+    it('supprime une zone affectée à aucun technicien actif', async () => {
+      await service.remove(3);
 
-    expect(prisma.zone.delete).toHaveBeenCalledWith({ where: { id: 3 } });
+      expect(usersService.countActiveByZone).toHaveBeenCalledWith(3);
+      expect(prisma.zone.delete).toHaveBeenCalledWith({ where: { id: 3 } });
+    });
+
+    it('zone affectée -> 409 sans suppression', async () => {
+      usersService.countActiveByZone.mockResolvedValue(2);
+
+      await expect(service.remove(3)).rejects.toBeInstanceOf(ConflictException);
+      expect(prisma.zone.delete).not.toHaveBeenCalled();
+    });
   });
 });

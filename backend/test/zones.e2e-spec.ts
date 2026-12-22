@@ -10,6 +10,7 @@ const DOMAIN = '@zones-e2e.test';
 const REF = 'E2E zones';
 const ADMIN_ROLE_ID = 1;
 const UNKNOWN_ID = 2147483647;
+const MECHANIC_ROLE_ID = 2;
 
 const ring = (west: number, south: number, east: number, north: number) => [
   [west, south],
@@ -45,6 +46,7 @@ describe('Zones (e2e)', () => {
   const clientEmail = `client${DOMAIN}`;
   const adminEmail = `admin${DOMAIN}`;
   const password = 'password123';
+  let mechanicId: number;
 
   async function deleteZones() {
     await prisma.zone.deleteMany({ where: { label: { startsWith: REF } } });
@@ -97,6 +99,10 @@ describe('Zones (e2e)', () => {
     const adminId = await signup(adminEmail);
     await prisma.user_role.create({
       data: { userId: adminId, roleId: ADMIN_ROLE_ID },
+    });
+    mechanicId = await signup(`mechanic${DOMAIN}`);
+    await prisma.user_role.create({
+      data: { userId: mechanicId, roleId: MECHANIC_ROLE_ID },
     });
   });
 
@@ -255,6 +261,68 @@ describe('Zones (e2e)', () => {
       const agent = await loggedAgent(adminEmail);
 
       await agent.delete('/zones/abc').expect(400);
+    });
+  });
+
+  describe('affectation aux techniciens', () => {
+    afterEach(async () => {
+      await prisma.appUser.update({
+        where: { id: mechanicId },
+        data: { zoneId: null },
+      });
+    });
+
+    it('affecte puis retire une zone, visible dans la liste des techniciens', async () => {
+      const { id } = await createZone(`${REF} Pau`);
+      const agent = await loggedAgent(adminEmail);
+
+      await agent
+        .put(`/mechanics/${mechanicId}/zone`)
+        .send({ zoneId: id })
+        .expect(204);
+      const list = await agent.get('/mechanics').expect(200);
+      expect(list.body).toContainEqual(
+        expect.objectContaining({
+          id: mechanicId,
+          zone: { id, label: `${REF} Pau` },
+        }),
+      );
+
+      await agent
+        .put(`/mechanics/${mechanicId}/zone`)
+        .send({ zoneId: null })
+        .expect(204);
+      const mechanic = await prisma.appUser.findUniqueOrThrow({
+        where: { id: mechanicId },
+        select: { zoneId: true },
+      });
+      expect(mechanic.zoneId).toBeNull();
+    });
+
+    it('zone inexistante -> 400', async () => {
+      const agent = await loggedAgent(adminEmail);
+
+      await agent
+        .put(`/mechanics/${mechanicId}/zone`)
+        .send({ zoneId: UNKNOWN_ID })
+        .expect(400);
+    });
+    it('refuse de supprimer une zone affectée, avec un message explicite', async () => {
+      const { id } = await createZone(`${REF} Pau`);
+      const agent = await loggedAgent(adminEmail);
+      await agent
+        .put(`/mechanics/${mechanicId}/zone`)
+        .send({ zoneId: id })
+        .expect(204);
+
+      const res = await agent.delete(`/zones/${id}`).expect(409);
+
+      expect((res.body as { message: string }).message).toBe(
+        'Cette zone est affectée à des techniciens: retirez-la-leur avant de la supprimer',
+      );
+      await expect(
+        prisma.zone.findUnique({ where: { id } }),
+      ).resolves.not.toBeNull();
     });
   });
 

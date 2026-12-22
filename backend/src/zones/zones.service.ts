@@ -7,6 +7,7 @@ import {
 import { PrismaService } from 'prisma/prisma.service';
 import { ZoneDto } from './dto/zone.dto';
 import type { Polygon } from './geojson';
+import { UsersService } from 'src/users/users.service';
 
 export interface Zone {
   id: number;
@@ -16,7 +17,10 @@ export interface Zone {
 
 @Injectable()
 export class ZonesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly usersService: UsersService,
+  ) {}
 
   findAll() {
     return this.prisma.$queryRaw<Zone[]>`
@@ -51,6 +55,11 @@ export class ZonesService {
   }
 
   async remove(id: number) {
+    if ((await this.usersService.countActiveByZone(id)) > 0) {
+      throw new ConflictException(
+        'Cette zone est affectée à des techniciens: retirez-la-leur avant de la supprimer',
+      );
+    }
     await this.prisma.zone.delete({ where: { id } });
   }
 

@@ -8,12 +8,14 @@ describe('MechanicsController', () => {
   let usersService: {
     findActiveByRole: jest.Mock;
     assignPlanningTemplate: jest.Mock;
+    assignZone: jest.Mock;
   };
 
   beforeEach(async () => {
     usersService = {
       findActiveByRole: jest.fn(),
       assignPlanningTemplate: jest.fn(),
+      assignZone: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -42,5 +44,14 @@ describe('MechanicsController', () => {
       Role.Mechanic,
       3,
     );
+  });
+
+  it("assignZone délègue avec l'id, le rôle mécanicien et la zone", async () => {
+    usersService.assignZone.mockResolvedValue(undefined);
+
+    await expect(
+      controller.assignZone(5, { zoneId: 7 }),
+    ).resolves.toBeUndefined();
+    expect(usersService.assignZone).toHaveBeenCalledWith(5, Role.Mechanic, 7);
   });
 });
